@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stellar AI Detector</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand brand--tip" tabindex="0" data-i18n-tip="heroLead">
+      <img class="brand__logo" src="../../icons/logo-mark.svg" alt="" width="24" height="24">
+      <span class="brand__name">Stellar <span class="brand__accent">AI Detector</span></span>
+    </div>
+    <div class="top__right">
+      <span class="pill pill--static" id="quotaPill" hidden></span>
+      <button class="pill" id="statusChip" type="button" data-state="wait">
+        <span class="status__dot" aria-hidden="true"></span>
+        <span id="statusText" data-i18n="statusChecking">Checking...</span>
+      </button>
+      <button class="iconbtn" id="themeToggleBtn" type="button" aria-label="Theme" data-i18n-title="themeToggleTitle">
+        <svg id="themeIconSun" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" hidden>
+          <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+        </svg>
+        <svg id="themeIconMoon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/>
+        </svg>
+      </button>
+      <button class="langbtn" id="langToggleBtn" type="button" title="EN / HR">EN</button>
+      <button class="iconbtn iconbtn--danger" id="headerSignOutBtn" type="button" aria-label="Sign out" data-i18n-title="settingsSignOut" hidden>
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+        </svg>
+      </button>
+      <button class="iconbtn" id="openSettings" type="button" aria-label="Settings" data-i18n-title="settingsTitle">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h10M18 7h2M4 17h4M12 17h8"/>
+          <circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/>
+          <circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- MANDATORY SIGN-IN GATE -->
+  <section id="viewAuth" class="view" hidden>
+    <div class="card">
+      <div class="auth-head">
+        <img class="auth-logo" src="../../icons/logo-mark.svg" alt="" width="40" height="40">
+        <div>
+          <h1 class="h1" data-i18n="authTitle">Sign in to Stellar AI Detector</h1>
+        </div>
+      </div>
+      <p class="lead" data-i18n="authLead">One sign-in works across the website and extension. First login unlocks 200 lifetime trial checks with no expiration.</p>
+      <div class="row">
+        <button class="btn btn--google btn--wide" id="googleSignInBtn" type="button">
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <path fill="#4285F4" d="M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/>
+            <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/>
+            <path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/>
+            <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/>
+          </svg>
+          <span data-i18n="authGoogleBtn">Continue with Google</span>
+        </button>
+        <button class="btn btn--wide" id="openWebSignIn" type="button" data-i18n="authOpenWeb">Sign in on website</button>
+        <button class="btn btn--wide" id="checkSessionBtn" type="button" data-i18n="authCheckSession">I already signed in</button>
+      </div>
+      <p class="field__error" id="authError" role="alert" hidden></p>
+    </div>
+
+    <div class="card">
+      <h2 class="h3" data-i18n="authOrMagic">Or request a Magic Link</h2>
+      <div class="field">
+        <input id="magicEmailInput" class="input" type="email" autocomplete="email" data-i18n-placeholder="authEmailPlaceholder" placeholder="you@company.com">
+        <button class="btn" id="sendMagicBtn" type="button" data-i18n="authSendMagic">Send Magic Link</button>
+        <p class="meta" id="magicStatus" aria-live="polite"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN VIEW -->
+  <main id="viewMain" class="view" hidden>
+    <section class="block">
+      <div class="sources" role="group">
+        <button class="btn" type="button" data-source="auto" data-i18n-title="sourcePageTitle">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="8" y1="13" x2="16" y2="13"/>
+            <line x1="8" y1="17" x2="13" y2="17"/>
+          </svg>
+          <span data-i18n="sourcePage">Page</span>
+        </button>
+        <button class="btn" type="button" data-source="div_picker" data-i18n-title="sourcePickerTitle">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 9V5a1 1 0 0 1 1-1h4"/>
+            <path d="M15 4h4a1 1 0 0 1 1 1v4"/>
+            <path d="M9 20H5a1 1 0 0 1-1-1v-4"/>
+            <path d="M12 12l8 3.5-3.5 1.2L15.3 20z"/>
+          </svg>
+          <span data-i18n="sourcePicker">Pick block</span>
+        </button>
+        <button class="btn" type="button" data-source="selection" data-i18n-title="sourceSelectionTitle">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 4v16"/>
+            <path d="M3 4h4"/>
+            <path d="M3 20h4"/>
+            <line x1="10" y1="8" x2="20" y2="8"/>
+            <line x1="10" y1="12" x2="18" y2="12"/>
+            <line x1="10" y1="16" x2="15" y2="16"/>
+          </svg>
+          <span data-i18n="sourceSelection">Selection</span>
+        </button>
+      </div>
+
+      <label class="switch">
+        <input type="checkbox" id="sitePrivacyToggle">
+        <span id="sitePrivacyLabel">Do not record URL for this site</span>
+      </label>
+
+      <div class="media-bar" id="mediaBar" hidden>
+        <span class="media-bar__badge" id="mediaSourceBadge"></span>
+        <select class="media-bar__select" id="mediaTrackSelect" aria-label="Caption track" hidden></select>
+        <span class="media-bar__note" id="mediaAsrNote" data-i18n="mediaAsrHint" hidden></span>
+      </div>
+
+      <div class="field">
+        <label for="input" class="sr-only" data-i18n="stepGetText">Text</label>
+        <textarea id="input" class="textarea" spellcheck="false" data-i18n-placeholder="inputPlaceholder" placeholder="Paste text here, or grab it from the page above."></textarea>
+        <div class="field__foot">
+          <span id="wordCount">0 words</span>
+          <span id="charCount">0 / 50,000</span>
+          <span id="langGuess"></span>
+        </div>
+        <p class="field__error" id="inputError" role="alert" hidden></p>
+      </div>
+
+      <button class="btn btn--primary btn--wide" id="checkBtn" type="button" title="Ctrl+Enter">
+        <span id="checkLabel" data-i18n="checkBtn">Check text</span>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14"/>
+          <path d="m13 6 6 6-6 6"/>
+        </svg>
+      </button>
+      <div class="busy" id="busy" hidden>
+        <span class="busy__label" id="busyLabel" data-i18n="busyLabel">SCORING...</span>
+        <button class="linkbtn" id="cancelBtn" type="button" data-i18n="cancelBtn">Cancel</button>
+      </div>
+
+      <div class="quota-wall" id="quotaWall" hidden>
+        <div class="quota-wall__head">
+          <span class="quota-wall__badge" id="quotaWallBadge" data-i18n="quotaWallBadge">Quota exhausted</span>
+          <h2 class="quota-wall__title" data-i18n="quotaWallTitle">Upgrade to keep checking</h2>
+          <p class="quota-wall__sub" data-i18n="quotaWallSub">One plan works across Chrome extension, web app, and API. VAT included.</p>
+        </div>
+        <div class="quota-wall__plans">
+          <button type="button" class="plan-opt" data-upgrade-plan="starter">
+            <span class="plan-opt__left">
+              <strong>Starter</strong>
+              <span class="plan-opt__checks" data-i18n="quotaWallChecksStarter">500 checks / mo</span>
+            </span>
+            <span class="plan-opt__right">
+              <span class="plan-opt__price">€4.99<small data-i18n="quotaWallPerMonth">/mo</small></span>
+              <span class="plan-opt__yr" data-yearly="€49">or €49/yr (2 mo free)</span>
+            </span>
+          </button>
+          <button type="button" class="plan-opt plan-opt--popular" data-upgrade-plan="pro">
+            <span class="plan-opt__tag" data-i18n="quotaWallPopular">Popular</span>
+            <span class="plan-opt__left">
+              <strong>Pro</strong>
+              <span class="plan-opt__checks" data-i18n="quotaWallChecksPro">2,000 checks / mo</span>
+            </span>
+            <span class="plan-opt__right">
+              <span class="plan-opt__price">€9.99<small data-i18n="quotaWallPerMonth">/mo</small></span>
+              <span class="plan-opt__yr" data-yearly="€99">or €99/yr (2 mo free)</span>
+            </span>
+          </button>
+          <button type="button" class="plan-opt" data-upgrade-plan="business">
+            <span class="plan-opt__left">
+              <strong>Business</strong>
+              <span class="plan-opt__checks" data-i18n="quotaWallChecksBusiness">6,000 checks / mo</span>
+            </span>
+            <span class="plan-opt__right">
+              <span class="plan-opt__price">€24.99<small data-i18n="quotaWallPerMonth">/mo</small></span>
+              <span class="plan-opt__yr" data-yearly="€249">or €249/yr (2 mo free)</span>
+            </span>
+          </button>
+        </div>
+        <button type="button" class="btn btn--primary btn--wide" id="quotaWallCtaBtn" data-upgrade-plan="pro">
+          <span data-i18n="quotaWallCta">Upgrade to Pro · €9.99/mo</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14"/>
+            <path d="m13 6 6 6-6 6"/>
+          </svg>
+        </button>
+        <div class="quota-wall__foot">
+          <button type="button" class="linkbtn" id="quotaWallAllPlansBtn" data-i18n="quotaWallAllPlans">See all plans</button>
+          <button type="button" class="linkbtn" id="quotaWallRefreshBtn" data-i18n="quotaWallRefresh">Already upgraded? Refresh</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RESULT -->
+    <section class="block" id="result" hidden aria-live="polite">
+      <div class="score" id="scoreCard" data-band="mixed">
+        <div class="card__head">
+          <div class="label" data-i18n="scoreCardLabel">AI SCORE</div>
+          <button class="info-tip" id="scoreInfoBtn" type="button" aria-label="Info" data-tip="">
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="8" cy="4.7" r="1" fill="currentColor"/><path d="M8 7.2v4.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="gauge-wrap">
+          <svg id="gaugeSvg" class="gauge" viewBox="0 0 240 148" aria-hidden="true"></svg>
+        </div>
+        <div class="score__row">
+          <div class="score__num"><span id="scoreNum">0</span><small>/100</small></div>
+          <span class="score__band" id="scoreBand">Unsure</span>
+        </div>
+        <div class="meter" id="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span class="meter__pin" id="meterPin"><i></i></span>
+        </div>
+        <div class="meter__legend" id="meterLegend"></div>
+        <div class="chips" id="scoreChips"></div>
+      </div>
+
+      <div class="score score--tech" id="techCard" data-band="mixed" hidden>
+        <div class="card__head">
+          <div class="label" data-i18n="techHintsTitle">AI Technical Hints</div>
+          <button class="info-tip" id="techInfoBtn" type="button" aria-label="Info" data-tip="">
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="8" cy="4.7" r="1" fill="currentColor"/><path d="M8 7.2v4.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="score__row">
+          <div class="score__num"><span id="techScoreNum">0</span><small>/100</small></div>
+          <span class="score__band" id="techScoreBand"></span>
+        </div>
+        <div class="meter" id="techMeter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span class="meter__pin" id="techMeterPin"><i></i></span>
+        </div>
+        <div class="meter__legend" id="techMeterLegend"></div>
+        <div class="chips" id="techChips"></div>
+      </div>
+
+      <div class="card" id="distCard">
+        <div class="card__head">
+          <h2 class="label" data-i18n="distTitle">AUTHORSHIP BREAKDOWN</h2>
+          <button class="info-tip" id="distInfoBtn" type="button" aria-label="Info" data-i18n-tip="distNote">
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="8" cy="4.7" r="1" fill="currentColor"/><path d="M8 7.2v4.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="probs" id="probs"></div>
+      </div>
+
+      <div class="card" id="paragraphsCard" hidden>
+        <h2 class="label" data-i18n="paragraphsTitle">PARAGRAPH SIGNAL GUIDE</h2>
+        <div class="para-list" id="paragraphsList"></div>
+      </div>
+
+      <div class="feedback-bar">
+        <span class="label" data-i18n="feedbackPrompt">Was this verdict accurate?</span>
+        <div class="row">
+          <button class="btn btn--compact btn--ok" type="button" data-feedback-label="correct">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+            <span data-i18n="feedbackAccurate">Accurate</span>
+          </button>
+          <button class="btn btn--compact btn--bad" type="button" data-feedback-label="false_positive_human">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="4"/>
+              <path d="M5 20a7 7 0 0 1 14 0"/>
+            </svg>
+            <span data-i18n="feedbackWrongHuman">Wrong: Human</span>
+          </button>
+          <button class="btn btn--compact btn--bad" type="button" data-feedback-label="false_negative_ai">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="8" width="16" height="12" rx="3"/>
+              <path d="M12 4v4"/>
+              <circle cx="9" cy="14" r="1" fill="currentColor"/>
+              <circle cx="15" cy="14" r="1" fill="currentColor"/>
+            </svg>
+            <span data-i18n="feedbackWrongAi">Wrong: AI</span>
+          </button>
+          <button class="btn btn--compact btn--accent" id="copyBtn" type="button">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+            <span data-i18n="copyBtn">Copy result</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="card" id="flagsCard">
+        <div class="card__head">
+          <h2 class="h3" data-i18n="flagsTitle">Sentences to review</h2>
+          <button class="info-tip" id="flagsInfoBtn" type="button" aria-label="Info" data-i18n-tip="flagsIntro">
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="8" cy="4.7" r="1" fill="currentColor"/><path d="M8 7.2v4.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <p class="meta" id="flagsIntro" hidden></p>
+        <ol class="flags" id="flagsList"></ol>
+      </div>
+
+      <details class="card card--fold" id="textFold">
+        <summary data-i18n="foldMarked">Text with highlights</summary>
+        <div class="doc" id="docView"></div>
+      </details>
+
+      <details class="card card--fold" id="detailsFold">
+        <summary data-i18n="foldDetails">Score breakdown</summary>
+        <div id="stripBlock" hidden>
+          <div class="card__head">
+            <p class="label" data-i18n="stripLabel">Window scores</p>
+            <button class="info-tip" id="stripInfoBtn" type="button" aria-label="Info" data-i18n-tip="stripMeta">
+              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="8" cy="4.7" r="1" fill="currentColor"/><path d="M8 7.2v4.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <div class="strip" id="strip"></div>
+        </div>
+      </details>
+
+      <div class="callout">
+        <strong data-i18n="calloutTitle">Estimate, not proof</strong>
+        <p data-i18n="calloutBody"></p>
+      </div>
+    </section>
+
+    <!-- HISTORY -->
+    <section class="block" id="historyBlock" hidden>
+      <div class="block__head">
+        <h2 class="h3" data-i18n="historyTitle">Recent checks</h2>
+        <button class="linkbtn" id="clearHistory" type="button" data-i18n="historyClear">Clear</button>
+      </div>
+      <ul class="history" id="historyList"></ul>
+    </section>
+  </main>
+
+  <!-- SETTINGS VIEW -->
+  <section id="viewSettings" class="view" hidden>
+    <div class="block__head">
+      <h2 class="h2" data-i18n="settingsTitleHeading">Settings</h2>
+      <button class="btn btn--compact" id="closeSettings" type="button" data-i18n="settingsDone">Done</button>
+    </div>
+
+    <div class="card">
+      <h3 class="h3" data-i18n="settingsAccount">Account</h3>
+      <p class="body" id="accountText"></p>
+      <div class="row">
+        <button class="btn btn--compact btn--primary" id="settingsSignInBtn" type="button" data-i18n="settingsSignInBtn" hidden>Sign in</button>
+        <button class="btn btn--compact" id="openDashboardBtn" type="button" data-i18n="settingsOpenDashboard">Open Dashboard</button>
+        <button class="btn btn--compact btn--danger" id="signOutBtn" type="button" data-i18n="settingsSignOut">Sign out</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 class="h3" data-i18n="settingsAppearance">Appearance &amp; Language</h3>
+      <div class="seg" role="group">
+        <button class="btn btn--compact" type="button" data-theme-choice="dark" data-i18n="themeDark">Stellar Dark</button>
+        <button class="btn btn--compact" type="button" data-theme-choice="light" data-i18n="themeLight">Light</button>
+        <button class="btn btn--compact" type="button" data-theme-choice="auto" data-i18n="themeAuto">Auto</button>
+      </div>
+      <div class="seg" role="group">
+        <button class="btn btn--compact" type="button" data-lang-choice="auto" data-i18n="langAuto">Auto</button>
+        <button class="btn btn--compact" type="button" data-lang-choice="en" data-i18n="langEn">English</button>
+        <button class="btn btn--compact" type="button" data-lang-choice="hr" data-i18n="langHr">Hrvatski</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 class="h3" data-i18n="settingsPrivacy">Privacy</h3>
+      <label class="switch">
+        <input type="checkbox" id="keepHistory">
+        <span data-i18n="settingsKeepHistory">Keep last 20 checks on this device</span>
+      </label>
+      <div class="row">
+        <span class="meta" id="excludedCountLabel"></span>
+        <button class="linkbtn" id="clearExcludedBtn" type="button" data-i18n="settingsClearExcluded">Reset excluded sites</button>
+      </div>
+      <div class="row" id="siteAccessRow" hidden>
+        <span class="meta" data-i18n="settingsAllSitesGranted">Reading pages is allowed on all sites</span>
+        <button class="linkbtn" id="revokeSitesBtn" type="button" data-i18n="settingsRevokeSites">Remove access</button>
+      </div>
+    </div>
+
+    <div class="card" id="aboutCard">
+      <h3 class="h3" data-i18n="settingsAbout">About &amp; Source</h3>
+      <div class="row">
+        <button class="btn btn--compact" id="openWebsiteBtn" type="button" data-i18n="settingsWebsiteBtn">Main website</button>
+        <button class="btn btn--compact" id="openGithubBtn" type="button" data-i18n="settingsGithubBtn">Source on GitHub</button>
+      </div>
+    </div>
+
+    <p class="meta center" id="versionLine"></p>
+  </section>
+
+  <footer class="ext-footer">
+    <a class="ext-footer__link" href="https://detector.stellar-insights.com" target="_blank" rel="noopener noreferrer">Stellar AI Detector</a>
+    <a class="ext-footer__link" href="https://stellar-insights.com" target="_blank" rel="noopener noreferrer">Powered by <strong>Stellar Insights</strong></a>
+  </footer>
+
+  <!-- REDACTED FEEDBACK PREVIEW MODAL -->
+  <div class="modal-backdrop" id="feedbackModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h2 class="h3" id="modalTitle" data-i18n="modalTitle">Review redacted feedback</h2>
+      <p class="meta" data-i18n="modalDesc"></p>
+      <div class="chips">
+        <span class="chip" id="modalEmailBadge"></span>
+        <span class="chip" id="modalPhoneBadge"></span>
+      </div>
+      <div class="field">
+        <label class="label" for="modalRedactedText" data-i18n="modalTextLabel">Redacted text preview</label>
+        <textarea id="modalRedactedText" class="textarea" spellcheck="false"></textarea>
+      </div>
+      <div class="field">
+        <label class="label" for="modalUserNote" data-i18n="modalNoteLabel">Optional note</label>
+        <input id="modalUserNote" class="input" type="text" maxlength="500" data-i18n-placeholder="modalNotePlaceholder">
+      </div>
+      <div class="row">
+        <button class="btn btn--compact" id="modalCancelBtn" type="button" data-i18n="modalCancel">Cancel</button>
+        <button class="btn btn--compact btn--primary" id="modalConfirmBtn" type="button" data-i18n="modalConfirm">Confirm and send</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
