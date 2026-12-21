@@ -1,7 +1,7 @@
 {
   "name": "stellar-ai-detector-extension",
   "private": true,
-  "version": "0.2.33",
+  "version": "0.2.34",
   "type": "module",
   "description": "Stellar AI Detector MV3 Chrome side panel extension (EN + HR).",
   "scripts": {
