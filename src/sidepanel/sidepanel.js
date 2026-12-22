@@ -53,8 +53,21 @@ import {
   parseVttOrSrt,
 } from '../lib/site-extractors.js';
 import { startDivPickerInTab } from '../content/div-picker.js';
+import {
+  SPOT_A_BOT_LIMITS,
+  classifySpotABotUrl,
+  expandThreadStepInTab,
+  grabCommentsInTab,
+  groupCommentsByAuthor,
+  highlightAuthorCommentsInTab,
+  rankScoredAuthors,
+  spotABotPageKey,
+  startPostPickerInTab,
+} from '../lib/spot-a-bot.js';
 
 const $ = (id) => document.getElementById(id);
+
+let resultSectionEl = null;
 
 const state = {
   settings: { ...DEFAULT_SETTINGS, baseUrl: API_BASE_URL },
@@ -69,6 +82,19 @@ const state = {
   pendingFeedbackLabel: null,
   pickerTabId: null,
   mediaContext: null, // { kind, platform, tabId, tracks, selectedTrackId, isAuto, cues }
+  mainMode: 'text',   // 'text' | 'sab'
+  spotABot: {
+    route: null,
+    tabId: null,
+    url: null,
+    scan: null,
+    selectedKeys: new Set(),
+    activeAuthorKey: null,
+    scored: [],
+    running: null,
+    autoExpand: true,
+    expanding: null,
+  },
 };
 
 /* ---------- theme & i18n ---------- */
@@ -124,6 +150,7 @@ function applyI18n() {
   });
   updatePrivacyToggleUi();
   updateCounts();
+  renderSpotABotUi();
   document.querySelectorAll('.plan-opt__yr[data-yearly]').forEach((node) => {
     node.textContent = t('quotaWallYearlyHint', { yearly: node.dataset.yearly });
   });
@@ -208,7 +235,8 @@ function syncQuotaWall() {
     $('checkBtn').hidden = true;
     $('busy').hidden = true;
     $('inputError').hidden = true;
-    $('result').hidden = true;
+    parkResultHome();
+    if (resultSectionEl) resultSectionEl.hidden = true;
     $('historyBlock').hidden = true;
   } else {
     $('checkBtn').hidden = Boolean(state.running);
@@ -295,10 +323,696 @@ async function syncActiveTabHost() {
     const tab = await activeTab();
     const norm = normalizePublicUrl(tab?.url);
     state.activeHost = norm ? new URL(norm).hostname : null;
+    syncSpotABotTab(tab);
   } catch {
     state.activeHost = null;
+    syncSpotABotTab(null);
   }
   updatePrivacyToggleUi();
+}
+
+/* ---------- Spot-a-bot ---------- */
+function parkResultHome() {
+  const anchor = $('resultHomeAnchor');
+  const resultEl = resultSectionEl || $('result');
+  if (anchor && resultEl && anchor.parentNode && resultEl.previousElementSibling !== anchor) {
+    anchor.after(resultEl);
+  }
+  const banner = $('sabActiveBanner');
+  if (banner) banner.hidden = true;
+}
+
+function ensureResultConnected() {
+  const resultEl = resultSectionEl || $('result');
+  if (resultEl && !resultEl.isConnected) {
+    parkResultHome();
+  }
+  return resultEl;
+}
+
+function setMainMode(mode) {
+  const next = mode === 'sab' ? 'sab' : 'text';
+  state.mainMode = next;
+
+  const textPanel = $('textCheckPanel');
+  const sabSection = $('spotABotSection');
+  const sabBtn = $('sabModeBtn');
+  const historyBlock = $('historyBlock');
+
+  if (sabBtn) sabBtn.setAttribute('aria-pressed', String(next === 'sab'));
+  if (next === 'sab') {
+    document.querySelectorAll('[data-source]').forEach((b) => {
+      if (b.dataset.source !== 'spot_a_bot') b.setAttribute('aria-pressed', 'false');
+    });
+    if (!state.spotABot.activeAuthorKey) {
+      parkResultHome();
+      const resEl = ensureResultConnected();
+      if (resEl) resEl.hidden = true;
+    }
+  } else {
+    parkResultHome();
+  }
+  if (textPanel) textPanel.hidden = next !== 'text';
+  if (sabSection) sabSection.hidden = next !== 'sab';
+  if (historyBlock) {
+    historyBlock.hidden = next === 'sab' || isQuotaExhausted() || !state.settings.keepHistory;
+  }
+}
+
+function spotABotBandLabel(band) {
+  switch (band?.id) {
+    case 'ai': return t('bandAi');
+    case 'mixed': return t('bandMixed');
+    case 'human': return t('bandHuman');
+    case 'short': return t('bandShort');
+    default: return t('bandNone');
+  }
+}
+
+function spotABotQuotaCap() {
+  return state.user?.plan === 'superadmin'
+    ? Infinity
+    : getQuotaNumbers().remaining;
+}
+
+function showSpotABotMessage(msg, { permission = false, kind = 'warn' } = {}) {
+  const box = $('sabMessage');
+  if (!box) return;
+  if (!msg) {
+    box.replaceChildren();
+    box.hidden = true;
+    return;
+  }
+  box.dataset.kind = kind;
+  const ns = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(ns, 'svg');
+  icon.setAttribute('class', 'sab-msg__icon');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  icon.setAttribute('width', '15');
+  icon.setAttribute('height', '15');
+  icon.setAttribute('fill', 'none');
+  icon.setAttribute('stroke', 'currentColor');
+  icon.setAttribute('stroke-width', '2.1');
+  icon.setAttribute('stroke-linecap', 'round');
+  icon.setAttribute('stroke-linejoin', 'round');
+  icon.setAttribute('aria-hidden', 'true');
+  const tri = document.createElementNS(ns, 'path');
+  tri.setAttribute('d', 'M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z');
+  const l1 = document.createElementNS(ns, 'line');
+  l1.setAttribute('x1', '12'); l1.setAttribute('y1', '9'); l1.setAttribute('x2', '12'); l1.setAttribute('y2', '13');
+  const l2 = document.createElementNS(ns, 'line');
+  l2.setAttribute('x1', '12'); l2.setAttribute('y1', '17'); l2.setAttribute('x2', '12.01'); l2.setAttribute('y2', '17');
+  icon.append(tri, l1, l2);
+
+  const textSpan = el('span', { class: 'sab-msg__text' }, msg);
+  if (permission) {
+    textSpan.append(' ', el('button', { class: 'linkbtn', type: 'button', id: 'sabGrantBtn' }, t('grantPagesBtn')));
+  }
+  box.replaceChildren(icon, textSpan);
+  if (permission) {
+    $('sabGrantBtn')?.addEventListener('click', grantPages);
+  }
+  box.hidden = false;
+}
+
+async function highlightSpotABotAuthor(authorKey, authorName) {
+  if (!state.spotABot.tabId || !authorKey) return;
+  try {
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId: state.spotABot.tabId },
+      func: highlightAuthorCommentsInTab,
+      args: [authorKey],
+    });
+    if (res?.result?.count) {
+      toast(t('sabHighlighted', { count: res.result.count, author: authorName }));
+    }
+  } catch {
+    // Tab navigated away or cannot be scripted.
+  }
+}
+
+function toggleSpotABotAuthor(item) {
+  if (!item || !item.result) return;
+  if (state.spotABot.activeAuthorKey === item.authorKey) {
+    state.spotABot.activeAuthorKey = null;
+    parkResultHome();
+    if (resultSectionEl) resultSectionEl.hidden = true;
+    renderSpotABotUi();
+    return;
+  }
+
+  state.spotABot.activeAuthorKey = item.authorKey;
+  const normUrl = normalizePublicUrl(state.spotABot.url);
+  const host = normUrl ? new URL(normUrl).hostname : null;
+  const sourceUrl = normUrl && host && !isHostExcluded(host, state.settings.excludedHosts) ? normUrl : null;
+  const lang = item.result.serverBand?.lang || currentLang(item.text);
+
+  parkResultHome();
+  renderResult(item.text, item.wordCount, lang, item.result, sourceUrl, { scroll: false, modeLabelKey: 'sabTitle' });
+  renderSpotABotUi();
+  document.querySelector('.sab-item--open')?.scrollIntoView({
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    block: 'nearest',
+  });
+}
+
+function selectSpotABotPreset(count) {
+  const scan = state.spotABot.scan;
+  if (!scan) return;
+  const cap = Math.max(0, Math.min(count, scan.eligible.length, spotABotQuotaCap()));
+  state.spotABot.selectedKeys = new Set(scan.eligible.slice(0, cap).map((a) => a.authorKey));
+  renderSpotABotUi();
+}
+
+function syncSpotABotTab(tab) {
+  const section = $('spotABotSection');
+  if (!section) return;
+  const route = classifySpotABotUrl(tab?.url);
+  if (!route || !tab?.id) {
+    if (state.spotABot.running) {
+      state.spotABot.running.abort();
+      state.spotABot.running = null;
+    }
+    parkResultHome();
+    state.spotABot.route = null;
+    state.spotABot.tabId = null;
+    state.spotABot.url = null;
+    state.spotABot.scan = null;
+    state.spotABot.selectedKeys = new Set();
+    state.spotABot.activeAuthorKey = null;
+    state.spotABot.scored = [];
+    const sabBtn = $('sabModeBtn');
+    if (sabBtn) {
+      sabBtn.classList.remove('btn--sab-ready');
+      sabBtn.setAttribute('title', t('sabBtnTitle'));
+    }
+    setMainMode(state.mainMode);
+    renderSpotABotUi();
+    return;
+  }
+
+  const samePage =
+    state.spotABot.tabId === tab.id &&
+    spotABotPageKey(state.spotABot.url) === spotABotPageKey(tab.url);
+  if (samePage && state.spotABot.route?.platform === route.platform) {
+    // Keep existing DOM and state untouched (prevents window.focus from rebuilding
+    // #sabResults between mousedown and click).
+    return;
+  }
+
+  if (state.spotABot.running) {
+    state.spotABot.running.abort();
+    state.spotABot.running = null;
+  }
+  parkResultHome();
+  state.spotABot.scan = null;
+  state.spotABot.selectedKeys = new Set();
+  state.spotABot.activeAuthorKey = null;
+  state.spotABot.scored = [];
+  showSpotABotMessage('');
+
+  state.spotABot.route = route;
+  state.spotABot.tabId = tab.id;
+  state.spotABot.url = tab.url;
+  $('sabPlatformPill').textContent = route.label;
+  const sabBtn = $('sabModeBtn');
+  if (sabBtn) {
+    sabBtn.classList.add('btn--sab-ready');
+    sabBtn.setAttribute('title', `${t('sabBtnTitle')} (${route.label})`);
+  }
+  setMainMode(state.mainMode);
+  renderSpotABotUi();
+}
+
+function spotABotSelectedTargets() {
+  const scan = state.spotABot.scan;
+  if (!scan) return [];
+  const cap = spotABotQuotaCap();
+  return scan.eligible
+    .filter((a) => state.spotABot.selectedKeys.has(a.authorKey))
+    .slice(0, Number.isFinite(cap) ? Math.max(0, cap) : scan.eligible.length);
+}
+
+function renderSpotABotUi() {
+  const section = $('spotABotSection');
+  if (!section) return;
+
+  const { route, scan, scored, running, expanding, autoExpand, selectedKeys, activeAuthorKey } = state.spotABot;
+  const pillEl = $('sabPlatformPill');
+  const pickPostBtn = $('sabPickPostBtn');
+  const scanBtn = $('sabScanBtn');
+  const expandWrap = $('sabAutoExpandWrap');
+  const expandToggle = $('sabAutoExpandToggle');
+  const supportedBox = $('sabSupportedBox');
+  const summaryEl = $('sabSummary');
+  const candDetails = $('sabCandidatesDetails');
+  const candSummary = $('sabCandidatesSummary');
+  const candList = $('sabCandidatesList');
+  const actionBar = $('sabActionBar');
+  const analyzeBtn = $('sabAnalyzeBtn');
+  const cancelBtn = $('sabCancelBtn');
+  const resultsEl = $('sabResults');
+  const tooShortDetails = $('sabTooShortDetails');
+  const tooShortSummary = $('sabTooShortSummary');
+  const tooShortList = $('sabTooShortList');
+
+  const resultNode = resultSectionEl || $('result');
+
+  if (!route) {
+    parkResultHome();
+    if (pillEl) pillEl.hidden = true;
+    if (pickPostBtn) pickPostBtn.hidden = true;
+    if (scanBtn) scanBtn.hidden = true;
+    if (expandWrap) expandWrap.hidden = true;
+    if (summaryEl) summaryEl.hidden = true;
+    if (supportedBox) supportedBox.hidden = false;
+    candDetails.hidden = true;
+    actionBar.hidden = true;
+    resultsEl.hidden = true;
+    tooShortDetails.hidden = true;
+    showSpotABotMessage('');
+    return;
+  }
+
+  if (pillEl) pillEl.hidden = false;
+  if (pickPostBtn) pickPostBtn.hidden = route.platform !== 'linkedin' && route.platform !== 'facebook';
+  if (scanBtn) {
+    scanBtn.hidden = false;
+    scanBtn.classList.toggle('is-loading', Boolean(expanding));
+  }
+  if (expandWrap) expandWrap.hidden = route.platform === 'hackernews';
+  if (expandToggle) {
+    expandToggle.checked = autoExpand !== false;
+    expandToggle.disabled = Boolean(running || expanding);
+  }
+  if (summaryEl) summaryEl.hidden = false;
+  if (supportedBox) supportedBox.hidden = true;
+
+  if (!scan) {
+    parkResultHome();
+    summaryEl.textContent = t('sabLead');
+    candDetails.hidden = true;
+    if (expanding) {
+      actionBar.hidden = false;
+      analyzeBtn.hidden = true;
+      cancelBtn.hidden = false;
+    } else {
+      actionBar.hidden = true;
+    }
+    resultsEl.hidden = true;
+    tooShortDetails.hidden = true;
+    return;
+  }
+
+  if (scan.totalComments === 0) {
+    parkResultHome();
+    summaryEl.textContent = t(scan.needsScroll ? 'sabNeedsScroll' : 'sabNoComments');
+    candDetails.hidden = true;
+    if (expanding) {
+      actionBar.hidden = false;
+      analyzeBtn.hidden = true;
+      cancelBtn.hidden = false;
+    } else {
+      actionBar.hidden = true;
+    }
+    resultsEl.hidden = true;
+    tooShortDetails.hidden = true;
+    return;
+  }
+
+  summaryEl.textContent = t('sabScanSummary', {
+    comments: scan.totalComments.toLocaleString(),
+    authors: scan.totalAuthors.toLocaleString(),
+    eligible: scan.eligible.length.toLocaleString(),
+    min: SPOT_A_BOT_LIMITS.minWords,
+  });
+
+  if (scan.eligible.length > 0) {
+    candDetails.hidden = false;
+    candSummary.textContent = t('sabCandidatesSummary', {
+      selected: selectedKeys.size.toLocaleString(),
+      total: scan.eligible.length.toLocaleString(),
+    });
+    candList.replaceChildren();
+    for (const cand of scan.eligible) {
+      const cb = el('input', { type: 'checkbox' });
+      cb.checked = selectedKeys.has(cand.authorKey);
+      cb.disabled = Boolean(running);
+      cb.addEventListener('change', () => {
+        if (cb.checked) selectedKeys.add(cand.authorKey);
+        else selectedKeys.delete(cand.authorKey);
+        renderSpotABotUi();
+      });
+      candList.append(
+        el(
+          'label',
+          { class: 'sab-cand-row' },
+          cb,
+          el('span', { class: 'sab-cand-name' }, cand.authorName),
+          el('span', { class: 'sab-cand-meta' }, t('sabAuthorMeta', { comments: cand.commentCount, words: cand.wordCount })),
+        ),
+      );
+    }
+  } else {
+    candDetails.hidden = true;
+  }
+
+  const targets = spotABotSelectedTargets();
+  if (running || expanding) {
+    actionBar.hidden = false;
+    analyzeBtn.hidden = true;
+    cancelBtn.hidden = false;
+  } else if (scan.eligible.length > 0) {
+    actionBar.hidden = false;
+    analyzeBtn.hidden = false;
+    analyzeBtn.disabled = targets.length === 0;
+    analyzeBtn.textContent = t('sabAnalyzeSelectedBtn', { count: targets.length });
+    cancelBtn.hidden = true;
+  } else {
+    actionBar.hidden = true;
+  }
+
+  if (scored.length > 0) {
+    const ranked = rankScoredAuthors(scored);
+    // Park #result before clearing resultsEl so it is never detached and lost.
+    parkResultHome();
+    resultsEl.replaceChildren();
+    let mountedResult = false;
+
+    for (const item of ranked) {
+      const bandId = item.band?.id || 'none';
+      const pct = Math.max(0, Math.min(100, Math.round(item.result.score * 100)));
+      const jumpBtn = el('button', { class: 'sab-inspect', type: 'button' }, t('sabJumpBtn'));
+      jumpBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        highlightSpotABotAuthor(item.authorKey, item.authorName);
+      });
+
+      const isOpen = item.authorKey === activeAuthorKey;
+      const chevron = el('span', { class: 'sab-chevron', 'aria-hidden': 'true' }, '▸');
+      const row = el(
+        'div',
+        {
+          class: 'sab-row',
+          role: 'button',
+          tabindex: '0',
+          'aria-expanded': String(isOpen),
+          title: t('sabHighlightTitle'),
+        },
+        el(
+          'div',
+          { class: 'sab-row__top' },
+          chevron,
+          el('span', { class: 'sab-rank' }, `#${item.rank}`),
+          el('span', { class: 'sab-author' }, item.authorName),
+          el('span', { class: 'sab-score' }, `${pct}/100`),
+        ),
+        el('div', { class: 'sab-bar', 'data-band': bandId }, el('i', { style: `width:${pct}%` })),
+        el(
+          'div',
+          { class: 'sab-row__bottom' },
+          el('span', { class: 'sab-meta' }, t('sabAuthorMeta', { comments: item.commentCount, words: item.wordCount })),
+          el('span', { class: 'sab-band', 'data-band': bandId }, spotABotBandLabel(item.band)),
+          jumpBtn,
+        ),
+      );
+
+      row.addEventListener('click', () => toggleSpotABotAuthor(item));
+      row.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleSpotABotAuthor(item);
+        }
+      });
+
+      const detail = el('div', { class: 'sab-item__detail' });
+      detail.hidden = !isOpen;
+      if (isOpen && resultNode) {
+        detail.append(resultNode);
+        resultNode.hidden = false;
+        mountedResult = true;
+      }
+
+      const itemWrap = el('div', { class: `sab-item${isOpen ? ' sab-item--open' : ''}` }, row, detail);
+      resultsEl.append(itemWrap);
+    }
+    if (!mountedResult && state.mainMode === 'sab' && resultNode) {
+      resultNode.hidden = true;
+    }
+    resultsEl.hidden = false;
+  } else {
+    parkResultHome();
+    if (state.mainMode === 'sab' && resultNode) resultNode.hidden = true;
+    resultsEl.hidden = true;
+  }
+
+  if (scan.tooShort.length > 0) {
+    tooShortSummary.textContent = t('sabTooShortSummary', {
+      count: scan.tooShort.length,
+      min: SPOT_A_BOT_LIMITS.minWords,
+    });
+    tooShortList.replaceChildren();
+    for (const u of scan.tooShort.slice(0, 40)) {
+      tooShortList.append(el('li', {}, `${u.authorName} (${t('sabAuthorMeta', { comments: u.commentCount, words: u.wordCount })})`));
+    }
+    tooShortDetails.hidden = false;
+  } else {
+    tooShortDetails.hidden = true;
+  }
+}
+
+async function runSpotABotScan() {
+  const { route, tabId } = state.spotABot;
+  if (!route || !tabId) return;
+  if (state.spotABot.running) {
+    state.spotABot.running.abort();
+    state.spotABot.running = null;
+  }
+  if (state.spotABot.expanding) {
+    state.spotABot.expanding.abort();
+    state.spotABot.expanding = null;
+  }
+  showSpotABotMessage('');
+  $('sabScanBtn').disabled = true;
+
+  const sleepAbortable = (ms, signal) => new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      resolve();
+    }, { once: true });
+  });
+
+  if (state.spotABot.autoExpand && route.platform !== 'hackernews') {
+    const expCtrl = new AbortController();
+    state.spotABot.expanding = expCtrl;
+    const actionBar = $('sabActionBar');
+    const analyzeBtn = $('sabAnalyzeBtn');
+    const cancelBtn = $('sabCancelBtn');
+    const progressEl = $('sabProgress');
+    if (actionBar) actionBar.hidden = false;
+    if (analyzeBtn) analyzeBtn.hidden = true;
+    if (cancelBtn) cancelBtn.hidden = false;
+    if (progressEl) {
+      progressEl.hidden = false;
+      progressEl.textContent = t('sabExpandingProgress', { count: 0 });
+    }
+    renderSpotABotUi();
+
+    try {
+      const started = Date.now();
+      let prevLoaded = -1;
+      let prevClicked = 0;
+      let settledOnce = false;
+      let stagnant = 0;
+      const MAX_ROUNDS = 18;
+      const MAX_MS = 15000;
+      for (let round = 0; round < MAX_ROUNDS && Date.now() - started < MAX_MS; round++) {
+        if (expCtrl.signal.aborted) break;
+        const [stepRes] = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: expandThreadStepInTab,
+          args: [route.platform],
+        });
+        const step = stepRes?.result;
+        if (!step?.ok) break;
+        const loaded = Number(step.loadedCount || 0);
+        if (progressEl) progressEl.textContent = t('sabExpandingProgress', { count: loaded });
+        if (step.scrolled) {
+          await sleepAbortable(1100, expCtrl.signal);
+          continue;
+        }
+        if (step.skippedFeed) break;
+        if (!step.clicked) {
+          if (prevClicked > 0 && !settledOnce) {
+            settledOnce = true;
+            await sleepAbortable(900, expCtrl.signal);
+            continue;
+          }
+          break;
+        }
+        prevClicked = step.clicked;
+        if (loaded <= prevLoaded) stagnant++;
+        else stagnant = 0;
+        prevLoaded = loaded;
+        if (stagnant >= 2) break;
+        await sleepAbortable(650, expCtrl.signal);
+      }
+    } catch {
+      // Fall through to grabCommentsInTab so permission/script errors report consistently.
+    } finally {
+      state.spotABot.expanding = null;
+      if (cancelBtn) cancelBtn.hidden = true;
+    }
+  }
+
+  const scanProgressEl = $('sabProgress');
+  const scanActionBar = $('sabActionBar');
+  const scanAnalyzeBtn = $('sabAnalyzeBtn');
+  if (scanActionBar) scanActionBar.hidden = false;
+  if (scanAnalyzeBtn) scanAnalyzeBtn.hidden = true;
+  if (scanProgressEl) {
+    scanProgressEl.hidden = false;
+    scanProgressEl.textContent = t('sabScanningProgress');
+  }
+
+  let raw = null;
+  try {
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: grabCommentsInTab,
+      args: [route.platform],
+    });
+    raw = res?.result;
+  } catch (err) {
+    const msg = String(err?.message || err);
+    if (/cannot be scripted|chrome:\/\/|webstore|extensions gallery|edge:\/\//i.test(msg)) {
+      showSpotABotMessage(t('errRestrictedPage'), { kind: 'error' });
+    } else {
+      showSpotABotMessage(t('errNeedsPermission'), { permission: true, kind: 'error' });
+    }
+    if (scanProgressEl) {
+      scanProgressEl.hidden = true;
+      scanProgressEl.textContent = '';
+    }
+    $('sabScanBtn').disabled = false;
+    renderSpotABotUi();
+    return;
+  }
+
+  try {
+    if (!raw?.ok) {
+      showSpotABotMessage(t('sabNoComments'));
+      return;
+    }
+    const grouped = groupCommentsByAuthor(raw.comments, {
+      minWords: SPOT_A_BOT_LIMITS.minWords,
+      maxChars: SPOT_A_BOT_LIMITS.maxCharsPerAuthor,
+    });
+    parkResultHome();
+    state.spotABot.scan = {
+      ...grouped,
+      needsScroll: Boolean(raw.needsScroll),
+      commentsContainerFound: Boolean(raw.commentsContainerFound),
+    };
+    const defaultCap = Math.max(0, Math.min(grouped.eligible.length, SPOT_A_BOT_LIMITS.defaultSelected, spotABotQuotaCap()));
+    state.spotABot.selectedKeys = new Set(grouped.eligible.slice(0, defaultCap).map((a) => a.authorKey));
+    state.spotABot.activeAuthorKey = null;
+    state.spotABot.scored = [];
+    if (resultSectionEl) resultSectionEl.hidden = true;
+    if ($('sabActiveBanner')) $('sabActiveBanner').hidden = true;
+    if ($('sabCandidatesDetails')) $('sabCandidatesDetails').open = true;
+    renderSpotABotUi();
+    if (grouped.eligible.length === 0 && grouped.totalComments > 0) {
+      showSpotABotMessage(t('sabNoneEligible', { min: SPOT_A_BOT_LIMITS.minWords }));
+    }
+  } finally {
+    $('sabScanBtn').disabled = false;
+    if (!state.spotABot.running && scanProgressEl) {
+      scanProgressEl.hidden = true;
+      scanProgressEl.textContent = '';
+    }
+    renderSpotABotUi();
+  }
+}
+
+async function runSpotABotAnalyze() {
+  const { scan, route, url } = state.spotABot;
+  if (!scan || !route || state.spotABot.running) return;
+  if (isQuotaExhausted()) {
+    syncQuotaWall();
+    return;
+  }
+
+  const targets = spotABotSelectedTargets();
+  if (targets.length === 0) return;
+
+  const ctrl = new AbortController();
+  parkResultHome();
+  state.spotABot.running = ctrl;
+  state.spotABot.scored = [];
+  state.spotABot.activeAuthorKey = null;
+  if ($('sabActiveBanner')) $('sabActiveBanner').hidden = true;
+  if ($('sabCandidatesDetails')) $('sabCandidatesDetails').open = false;
+  showSpotABotMessage('');
+
+  const progressEl = $('sabProgress');
+  progressEl.hidden = false;
+  renderSpotABotUi();
+
+  const normUrl = normalizePublicUrl(url);
+  const host = normUrl ? new URL(normUrl).hostname : null;
+  const sourceUrl = normUrl && host && !isHostExcluded(host, state.settings.excludedHosts) ? normUrl : null;
+
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      if (ctrl.signal.aborted) break;
+      const author = targets[i];
+      progressEl.textContent = t('sabProgress', { current: i + 1, total: targets.length });
+
+      const result = await scoreText(state.settings, author.text, {
+        signal: ctrl.signal,
+        lang: 'auto',
+        extractionMode: 'auto',
+        sourceUrl,
+        paragraphs: true,
+        windows: true,
+      });
+
+      if (result.usage && state.user) {
+        state.user.trial_quota_remaining = result.usage.remaining;
+        state.user.trial_quota_used = (result.usage.limit || 200) - result.usage.remaining;
+        updateQuotaUi();
+      }
+
+      state.spotABot.scored.push({
+        ...author,
+        result,
+      });
+      renderSpotABotUi();
+    }
+    if (state.spotABot.scored.length > 0 && !ctrl.signal.aborted) {
+      toast(t('sabDoneToast', { count: state.spotABot.scored.length }));
+    }
+  } catch (err) {
+    if (err instanceof ScorerError && err.kind === 'cancelled') {
+      // Keep partial folded leaderboard.
+    } else if (err instanceof ScorerError && err.kind === 'payment') {
+      if (state.user) {
+        state.user.trial_quota_remaining = 0;
+        updateQuotaUi();
+      }
+      showSpotABotMessage(t('errPayment'), { kind: 'error' });
+    } else {
+      showSpotABotMessage(errorMessage(err), { kind: 'error' });
+    }
+  } finally {
+    state.spotABot.running = null;
+    progressEl.hidden = true;
+    progressEl.textContent = '';
+    renderSpotABotUi();
+  }
 }
 
 // The toggle follows the page the text came from, or the active tab when there is none.
@@ -486,6 +1200,7 @@ async function switchMediaTrack(trackId) {
 }
 
 async function takeFrom(mode) {
+  setMainMode('text');
   document.querySelectorAll('[data-source]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.source === mode)));
   const tab = await activeTab();
   if (!tab?.id) return showInputError(t('errNoTab'));
@@ -647,6 +1362,7 @@ async function runCheck() {
       updateQuotaUi();
     }
     const lang = (!state.langOverride && result.serverBand?.lang) || currentLang(text);
+    parkResultHome();
     renderResult(text, words, lang, result, sourceUrl);
     setStatus('ok');
     if (state.settings.keepHistory) {
@@ -872,12 +1588,14 @@ function drawGaugeSvg(pct, bandId, bandText, zones, techMarker = null) {
   svg.replaceChildren(...children);
 }
 
-function renderResult(text, words, lang, r, sourceUrl) {
+function renderResult(text, words, lang, r, sourceUrl, { scroll = true, modeLabelKey = null } = {}) {
+  const resultEl = ensureResultConnected();
+  if (!resultEl) return;
   const band = bandFor(r);
   const langLabel = LANG_LABELS[lang] || 'English';
   state.last = { text, r, band, lang, words, sourceUrl };
 
-  $('result').hidden = false;
+  resultEl.hidden = false;
   $('scoreCard').dataset.band = band.id;
   $('scoreNum').textContent = Math.min(99, Math.max(1, Math.round(r.pct)));
   $('scoreBand').textContent = bandLabel(band.id);
@@ -892,7 +1610,8 @@ function renderResult(text, words, lang, r, sourceUrl) {
 
   setInfoTip('scoreInfoBtn', explainBand(band, langLabel));
 
-  const modeKey = state.extractionMode === 'div_picker' ? 'modePicker' : state.extractionMode === 'selection' ? 'modeSelection' : 'modeAuto';
+  const modeKey = modeLabelKey
+    || (state.extractionMode === 'div_picker' ? 'modePicker' : state.extractionMode === 'selection' ? 'modeSelection' : 'modeAuto');
   const chips = $('scoreChips');
   chips.replaceChildren(
     el('span', { class: 'chip' }, t(words === 1 ? 'wordCountSingular' : 'wordCountPlural', { count: words.toLocaleString() })),
@@ -1005,7 +1724,9 @@ function renderResult(text, words, lang, r, sourceUrl) {
   if (detailsFold) {
     detailsFold.open = Boolean(r.windows.length >= 2 && (r.spread > 0.25 || r.serverBand?.mixed_signal_guard));
   }
-  $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  if (scroll) {
+    resultEl.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  }
 }
 
 function drawStrip(text, r) {
@@ -1179,6 +1900,7 @@ function wire() {
   });
 
   document.querySelectorAll('[data-source]').forEach((b) => {
+    if (b.dataset.source === 'spot_a_bot') return;
     b.addEventListener('click', () => takeFrom(b.dataset.source));
   });
 
@@ -1189,6 +1911,51 @@ function wire() {
     state.settings = await getSettings();
     state.settings.excludedHosts = excludedHosts;
     updatePrivacyToggleUi();
+  });
+
+  // Spot-a-bot (4th top source button)
+  $('sabModeBtn')?.addEventListener('click', () => {
+    setMainMode('sab');
+    renderSpotABotUi();
+    if (state.spotABot.route && !state.spotABot.scan && !state.spotABot.running) {
+      runSpotABotScan();
+    }
+  });
+  $('sabPickPostBtn')?.addEventListener('click', async () => {
+    const { route, tabId } = state.spotABot;
+    if (!route || !tabId) return;
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        func: startPostPickerInTab,
+        args: [{ hint: t('sabPickerHint') }],
+      });
+      toast(t('sabPickerActive'));
+    } catch (err) {
+      const msg = String(err?.message || err);
+      if (/cannot be scripted|chrome:\/\/|webstore|extensions gallery|edge:\/\//i.test(msg)) {
+        showSpotABotMessage(t('errRestrictedPage'), { kind: 'error' });
+      } else {
+        showSpotABotMessage(t('errNeedsPermission'), { permission: true, kind: 'error' });
+      }
+    }
+  });
+  $('sabAutoExpandToggle')?.addEventListener('change', (e) => {
+    state.spotABot.autoExpand = Boolean(e.target.checked);
+  });
+  $('sabScanBtn')?.addEventListener('click', runSpotABotScan);
+  $('sabAnalyzeBtn')?.addEventListener('click', runSpotABotAnalyze);
+  $('sabCancelBtn')?.addEventListener('click', () => {
+    state.spotABot.running?.abort();
+    state.spotABot.expanding?.abort();
+  });
+  $('sabSelTop5')?.addEventListener('click', () => selectSpotABotPreset(5));
+  $('sabSelTop10')?.addEventListener('click', () => selectSpotABotPreset(10));
+  $('sabSelNone')?.addEventListener('click', () => selectSpotABotPreset(0));
+  $('sabActiveJumpBtn')?.addEventListener('click', () => {
+    const key = state.spotABot.activeAuthorKey;
+    const item = state.spotABot.scored.find((x) => x.authorKey === key);
+    if (item) highlightSpotABotAuthor(item.authorKey, item.authorName);
   });
 
   $('themeToggleBtn').addEventListener('click', async () => {
@@ -1289,7 +2056,8 @@ function wire() {
     await clearHistory();
     state.user = null;
     state.last = null;
-    $('result').hidden = true;
+    parkResultHome();
+    if (resultSectionEl) resultSectionEl.hidden = true;
     updateQuotaUi();
     await renderHistory();
     openSettings(false);
@@ -1351,12 +2119,21 @@ function wire() {
       if (state.pickerTabId && sender?.tab?.id !== state.pickerTabId) return;
       state.pickerTabId = null;
       toast(t('toastPickerCancelled'));
+    } else if (msg?.type === 'SAB_POST_PICKED') {
+      if (state.spotABot.tabId && sender?.tab?.id !== state.spotABot.tabId) return;
+      runSpotABotScan();
+    } else if (msg?.type === 'SAB_POST_PICKER_CANCELLED') {
+      if (state.spotABot.tabId && sender?.tab?.id !== state.spotABot.tabId) return;
+      toast(t('sabPickerCancelled'));
     } else if (msg?.type === 'AUTH_SESSION_UPDATED' && !state.user) {
       refreshSession({ silent: true });
     }
   });
 
   chrome.tabs.onActivated.addListener(() => { syncActiveTabHost(); });
+  chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    if (changeInfo.url && tab?.active) syncActiveTabHost();
+  });
   window.addEventListener('focus', () => {
     syncActiveTabHost();
     if (!state.user) refreshSession({ silent: true, auto: true });
@@ -1375,6 +2152,7 @@ async function handlePending() {
 }
 
 async function init() {
+  resultSectionEl = $('result');
   state.settings = await getSettings();
   await initI18n(state.settings.uiLang);
   applyTheme();

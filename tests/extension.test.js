@@ -217,3 +217,19 @@ test('isShortHeadingBlock filters short non-sentence subheadings and keeps prose
   assert.equal(isShortHeadingBlock('H3', 'This heading is written as a complete sentence.'), false);
   assert.equal(isShortHeadingBlock('P', 'Short paragraph without a period'), false);
 });
+
+test('every DOM id referenced via $(...) in sidepanel.js exists in sidepanel.html', () => {
+  const root = path.resolve(HERE, '..');
+  const html = fs.readFileSync(path.join(root, 'src', 'sidepanel', 'sidepanel.html'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src', 'sidepanel', 'sidepanel.js'), 'utf8');
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g), (m) => m[1]));
+  const dynamicIds = new Set(['grantBtn', 'sabGrantBtn']);
+  const missing = [];
+  for (const m of js.matchAll(/\$\('([^']+)'\)/g)) {
+    const id = m[1];
+    if (!htmlIds.has(id) && !dynamicIds.has(id) && !missing.includes(id)) {
+      missing.push(id);
+    }
+  }
+  assert.deepEqual(missing, [], `sidepanel.js references missing HTML IDs: ${missing.join(', ')}`);
+});

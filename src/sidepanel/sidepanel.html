@@ -112,6 +112,16 @@
           </svg>
           <span data-i18n="sourceSelection">Selection</span>
         </button>
+        <button class="btn" type="button" id="sabModeBtn" data-source="spot_a_bot" data-i18n-title="sabBtnTitle" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="8" width="16" height="11" rx="2"/>
+            <path d="M12 4v4"/>
+            <circle cx="9" cy="13.5" r="1"/>
+            <circle cx="15" cy="13.5" r="1"/>
+            <path d="M9 17h6"/>
+          </svg>
+          <span data-i18n="sabTitle">Spot-a-bot</span>
+        </button>
       </div>
 
       <label class="switch">
@@ -119,34 +129,88 @@
         <span id="sitePrivacyLabel">Do not record URL for this site</span>
       </label>
 
-      <div class="media-bar" id="mediaBar" hidden>
-        <span class="media-bar__badge" id="mediaSourceBadge"></span>
-        <select class="media-bar__select" id="mediaTrackSelect" aria-label="Caption track" hidden></select>
-        <span class="media-bar__note" id="mediaAsrNote" data-i18n="mediaAsrHint" hidden></span>
-      </div>
+      <div id="textCheckPanel">
 
-      <div class="field">
-        <label for="input" class="sr-only" data-i18n="stepGetText">Text</label>
-        <textarea id="input" class="textarea" spellcheck="false" data-i18n-placeholder="inputPlaceholder" placeholder="Paste text here, or grab it from the page above."></textarea>
-        <div class="field__foot">
-          <span id="wordCount">0 words</span>
-          <span id="charCount">0 / 50,000</span>
-          <span id="langGuess"></span>
+        <div class="media-bar" id="mediaBar" hidden>
+          <span class="media-bar__badge" id="mediaSourceBadge"></span>
+          <select class="media-bar__select" id="mediaTrackSelect" aria-label="Caption track" hidden></select>
+          <span class="media-bar__note" id="mediaAsrNote" data-i18n="mediaAsrHint" hidden></span>
         </div>
-        <p class="field__error" id="inputError" role="alert" hidden></p>
+
+        <div class="field">
+          <label for="input" class="sr-only" data-i18n="stepGetText">Text</label>
+          <textarea id="input" class="textarea" spellcheck="false" data-i18n-placeholder="inputPlaceholder" placeholder="Paste text here, or grab it from the page above."></textarea>
+          <div class="field__foot">
+            <span id="wordCount">0 words</span>
+            <span id="charCount">0 / 50,000</span>
+            <span id="langGuess"></span>
+          </div>
+          <p class="field__error" id="inputError" role="alert" hidden></p>
+        </div>
+
+        <button class="btn btn--primary btn--wide" id="checkBtn" type="button" title="Ctrl+Enter">
+          <span id="checkLabel" data-i18n="checkBtn">Check text</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14"/>
+            <path d="m13 6 6 6-6 6"/>
+          </svg>
+        </button>
+        <div class="busy" id="busy" hidden>
+          <span class="busy__label" id="busyLabel" data-i18n="busyLabel">SCORING...</span>
+          <button class="linkbtn" id="cancelBtn" type="button" data-i18n="cancelBtn">Cancel</button>
+        </div>
       </div>
 
-      <button class="btn btn--primary btn--wide" id="checkBtn" type="button" title="Ctrl+Enter">
-        <span id="checkLabel" data-i18n="checkBtn">Check text</span>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M5 12h14"/>
-          <path d="m13 6 6 6-6 6"/>
-        </svg>
-      </button>
-      <div class="busy" id="busy" hidden>
-        <span class="busy__label" id="busyLabel" data-i18n="busyLabel">SCORING...</span>
-        <button class="linkbtn" id="cancelBtn" type="button" data-i18n="cancelBtn">Cancel</button>
-      </div>
+      <section class="card sab-card" id="spotABotSection" hidden>
+        <div class="sab-head">
+          <div class="sab-head__left">
+            <span class="sab-title" data-i18n="sabTitle">Spot-a-bot</span>
+            <span class="pill pill--static sab-pill" id="sabPlatformPill"></span>
+          </div>
+          <div class="sab-head__actions">
+            <button class="btn sab-scan-btn" id="sabPickPostBtn" type="button" data-i18n="sabPickPostBtn" hidden>Pick post</button>
+            <button class="btn sab-scan-btn" id="sabScanBtn" type="button" data-i18n="sabScanBtn">Scan thread</button>
+            <button class="info-tip" id="sabPrivacyInfoBtn" type="button" aria-label="Info" data-i18n-tip="sabPrivacyNote">
+              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="8" cy="4.7" r="1" fill="currentColor"/><path d="M8 7.2v4.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+        </div>
+        <label class="switch sab-expand-toggle" id="sabAutoExpandWrap" hidden>
+          <input type="checkbox" id="sabAutoExpandToggle" checked>
+          <span data-i18n="sabAutoExpandLabel">Auto-expand comments and replies</span>
+        </label>
+        <p class="sab-summary" id="sabSummary" data-i18n="sabLead">Groups loaded comments by author and ranks accounts with 100+ words.</p>
+        <div class="sab-supported" id="sabSupportedBox" hidden>
+          <p class="sab-summary" data-i18n="sabUnsupportedHint">This page is not supported for Spot-a-bot yet. Supported sites:</p>
+          <div class="sab-supported__chips">
+            <span class="pill pill--static">Reddit</span>
+            <span class="pill pill--static">Index.hr</span>
+            <span class="pill pill--static">Hacker News</span>
+            <span class="pill pill--static">LinkedIn</span>
+            <span class="pill pill--static">Facebook</span>
+          </div>
+        </div>
+        <p class="field__error sab-msg" id="sabMessage" role="alert" hidden></p>
+        <details class="sab-candidates" id="sabCandidatesDetails" open hidden>
+          <summary id="sabCandidatesSummary"></summary>
+          <div class="sab-select-row" id="sabSelectRow">
+            <button type="button" class="sab-preset-btn" id="sabSelTop5" data-i18n="sabSelectTop5">Top 5</button>
+            <button type="button" class="sab-preset-btn" id="sabSelTop10" data-i18n="sabSelectTop10">Top 10</button>
+            <button type="button" class="sab-preset-btn" id="sabSelNone" data-i18n="sabSelectNone">None</button>
+          </div>
+          <div class="sab-cand-list" id="sabCandidatesList"></div>
+        </details>
+        <div class="sab-actions" id="sabActionBar" hidden>
+          <button class="btn btn--primary sab-analyze-btn" id="sabAnalyzeBtn" type="button"></button>
+          <button class="linkbtn" id="sabCancelBtn" type="button" data-i18n="cancelBtn" hidden>Cancel</button>
+          <span class="sab-progress" id="sabProgress" hidden></span>
+        </div>
+        <div class="sab-list" id="sabResults" hidden></div>
+        <details class="sab-too-short" id="sabTooShortDetails" hidden>
+          <summary id="sabTooShortSummary"></summary>
+          <ul class="sab-too-short__list" id="sabTooShortList"></ul>
+        </details>
+      </section>
 
       <div class="quota-wall" id="quotaWall" hidden>
         <div class="quota-wall__head">
@@ -202,7 +266,12 @@
     </section>
 
     <!-- RESULT -->
+    <div id="resultHomeAnchor"></div>
     <section class="block" id="result" hidden aria-live="polite">
+      <div class="sab-active-banner" id="sabActiveBanner" hidden>
+        <span id="sabActiveBannerText"></span>
+        <button type="button" class="linkbtn" id="sabActiveJumpBtn" data-i18n="sabJumpBtn">Jump</button>
+      </div>
       <div class="score" id="scoreCard" data-band="mixed">
         <div class="card__head">
           <div class="label" data-i18n="scoreCardLabel">AI SCORE</div>

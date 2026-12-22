@@ -460,8 +460,16 @@ export function grabSocialPostInTab(platform) {
     const isPulse = /^\/pulse\//.test(location.pathname);
     const el = isPulse
       ? document.querySelector('article .reader-article-content, .article-content__body')
-      : document.querySelector('.feed-shared-update-v2__description, .update-components-text, .attributed-text-segment-list__content');
-    const text = stripTrailingChrome(el ? (el.innerText || el.textContent || '') : '');
+      : document.querySelector('[data-testid="expandable-text-box"], [data-test-id="main-feed-activity-card__commentary"], .feed-shared-update-v2__description, .update-components-text, .attributed-text-segment-list__content');
+    let raw = '';
+    if (el) {
+      const clone = el.cloneNode(true);
+      for (const btn of clone.querySelectorAll ? Array.from(clone.querySelectorAll('[data-testid="expandable-text-button"], button')) : []) {
+        if (typeof btn.remove === 'function') btn.remove();
+      }
+      raw = clone.innerText || clone.textContent || '';
+    }
+    const text = stripTrailingChrome(raw);
     if (!text) {
       return { ok: false, platform, errorCode: 'empty_social', url: location.href };
     }

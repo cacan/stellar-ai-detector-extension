@@ -41,6 +41,7 @@
 ## Features
 
 - **Page Extraction with Heading Filter**: Scores the main article body from any web page while dropping short non-sentence subheadings and navigation clutter.
+- **Spot-a-bot Thread Ranking**: Scan comment threads on **Reddit**, **Index.hr**, **Hacker News**, **LinkedIn**, and **Facebook**, automatically expand hidden comments and replies, combine each author's loaded text (OP post + replies, 100+ words), pick which authors to score, and unfold the full scoreboard inline per author. Usernames stay strictly local in your browser.
 - **Social Post & Comment Picker**: Interactive DIV picker tailored for Reddit, Facebook, X/Twitter, LinkedIn, YouTube, Bluesky, Mastodon, and Hacker News. Use `ArrowUp` / `ArrowDown` to widen or narrow the selected block.
 - **YouTube & Video Transcripts**: Extracts manual or auto-generated captions with language switching and timestamped sentence seek buttons.
 - **Selection Scoring**: Right-click or use the side panel to score any highlighted text passage.
@@ -74,10 +75,10 @@ tools/                 Version bump and icon generation helpers
 ## Development & Tests
 
 ```bash
-node --test tests/extension.test.js tests/scoring.test.js tests/site-extractors.test.js tests/youtube.test.js
+node --test tests/extension.test.js tests/scoring.test.js tests/site-extractors.test.js tests/spot-a-bot.test.js tests/youtube.test.js
 ```
 
-All 37 unit tests run with Node's built-in test runner and require zero external dependencies.
+All 62 unit tests run with Node's built-in test runner and require zero external dependencies.
 
 To bump the version in lockstep across `manifest.json` and `package.json`:
 
