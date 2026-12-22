@@ -217,7 +217,7 @@
   "settingsWebsiteBtn": { "message": "Glavna stranica" },
   "settingsGithubBtn": { "message": "Izvorni kod na GitHubu" },
   "sabTitle": { "message": "Spot-a-bot" },
-  "sabLead": { "message": "Grupira učitane komentare po autoru i rangira račune sa 100+ riječi." },
+  "sabLead": { "message": "Grupira učitane komentare po autoru i rangira račune sa {min}+ riječi." },
   "sabScanBtn": { "message": "Skeniraj thread" },
   "sabScanSummary": { "message": "Pronađeno {comments} komentara od {authors} autora. {eligible} ima {min}+ riječi." },
   "sabAnalyzeBtn": { "message": "Analiziraj top {count} autora" },
@@ -249,5 +249,8 @@
   "sabPickerCancelled": { "message": "Odabir objave otkazan." },
   "sabAutoExpandLabel": { "message": "Automatski otvori komentare i odgovore" },
   "sabExpandingProgress": { "message": "Otvaranje komentara... ({count} učitano)" },
-  "sabScanningProgress": { "message": "Skeniranje komentara..." }
+  "sabScanningProgress": { "message": "Skeniranje komentara..." },
+  "settingsSpotABot": { "message": "Spot-a-bot" },
+  "settingsSabMinWordsLabel": { "message": "Minimalan broj riječi po autoru" },
+  "settingsSabMinWordsHint": { "message": "Zadano 100, minimum 50. Manje vrijednosti uključuju kraće komentatore ali mogu smanjiti točnost." }
 }

@@ -217,7 +217,7 @@
   "settingsWebsiteBtn": { "message": "Main website" },
   "settingsGithubBtn": { "message": "Source on GitHub" },
   "sabTitle": { "message": "Spot-a-bot" },
-  "sabLead": { "message": "Groups loaded comments by author and ranks accounts with 100+ words." },
+  "sabLead": { "message": "Groups loaded comments by author and ranks accounts with {min}+ words." },
   "sabScanBtn": { "message": "Scan thread" },
   "sabScanSummary": { "message": "Found {comments} comments from {authors} authors. {eligible} have {min}+ words." },
   "sabAnalyzeBtn": { "message": "Analyze top {count} authors" },
@@ -249,5 +249,8 @@
   "sabPickerCancelled": { "message": "Post selection cancelled." },
   "sabAutoExpandLabel": { "message": "Auto-expand comments and replies" },
   "sabExpandingProgress": { "message": "Expanding comments... ({count} loaded)" },
-  "sabScanningProgress": { "message": "Scanning thread..." }
+  "sabScanningProgress": { "message": "Scanning thread..." },
+  "settingsSpotABot": { "message": "Spot-a-bot" },
+  "settingsSabMinWordsLabel": { "message": "Minimum words per author" },
+  "settingsSabMinWordsHint": { "message": "Default 100, minimum 50. Lower values include shorter commenters but may reduce accuracy." }
 }

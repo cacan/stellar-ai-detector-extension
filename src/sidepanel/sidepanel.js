@@ -1,4 +1,4 @@
-import { API_BASE_URL, DEFAULT_SETTINGS, LIMITS } from '../lib/config.js';
+import { API_BASE_URL, DEFAULT_SETTINGS, LIMITS, clampSabMinWords } from '../lib/config.js';
 import {
   LANG_LABELS,
   bandFor,
@@ -389,6 +389,10 @@ function spotABotBandLabel(band) {
   }
 }
 
+function spotABotMinWords() {
+  return clampSabMinWords(state.settings?.sabMinWords);
+}
+
 function spotABotQuotaCap() {
   return state.user?.plan === 'superadmin'
     ? Infinity
@@ -610,7 +614,7 @@ function renderSpotABotUi() {
 
   if (!scan) {
     parkResultHome();
-    summaryEl.textContent = t('sabLead');
+    summaryEl.textContent = t('sabLead', { min: spotABotMinWords() });
     candDetails.hidden = true;
     if (expanding) {
       actionBar.hidden = false;
@@ -644,7 +648,7 @@ function renderSpotABotUi() {
     comments: scan.totalComments.toLocaleString(),
     authors: scan.totalAuthors.toLocaleString(),
     eligible: scan.eligible.length.toLocaleString(),
-    min: SPOT_A_BOT_LIMITS.minWords,
+    min: spotABotMinWords(),
   });
 
   if (scan.eligible.length > 0) {
@@ -769,7 +773,7 @@ function renderSpotABotUi() {
   if (scan.tooShort.length > 0) {
     tooShortSummary.textContent = t('sabTooShortSummary', {
       count: scan.tooShort.length,
-      min: SPOT_A_BOT_LIMITS.minWords,
+      min: spotABotMinWords(),
     });
     tooShortList.replaceChildren();
     for (const u of scan.tooShort.slice(0, 40)) {
@@ -907,7 +911,7 @@ async function runSpotABotScan() {
       return;
     }
     const grouped = groupCommentsByAuthor(raw.comments, {
-      minWords: SPOT_A_BOT_LIMITS.minWords,
+      minWords: spotABotMinWords(),
       maxChars: SPOT_A_BOT_LIMITS.maxCharsPerAuthor,
     });
     parkResultHome();
@@ -925,7 +929,7 @@ async function runSpotABotScan() {
     if ($('sabCandidatesDetails')) $('sabCandidatesDetails').open = true;
     renderSpotABotUi();
     if (grouped.eligible.length === 0 && grouped.totalComments > 0) {
-      showSpotABotMessage(t('sabNoneEligible', { min: SPOT_A_BOT_LIMITS.minWords }));
+      showSpotABotMessage(t('sabNoneEligible', { min: spotABotMinWords() }));
     }
   } finally {
     $('sabScanBtn').disabled = false;
@@ -1838,6 +1842,8 @@ function openSettings(open) {
   }
   showView('settings');
   $('keepHistory').checked = state.settings.keepHistory;
+  const sabMinInput = $('sabMinWordsInput');
+  if (sabMinInput) sabMinInput.value = String(spotABotMinWords());
   $('excludedCountLabel').textContent = t('settingsExcludedTitle', { count: (state.settings.excludedHosts || []).length });
   $('accountText').textContent = state.user
     ? t('settingsSignedInAs', {
@@ -2086,6 +2092,12 @@ function wire() {
     state.settings = await saveSettings({ keepHistory: e.target.checked });
     if (!e.target.checked) await clearHistory();
     renderHistory();
+  });
+  $('sabMinWordsInput')?.addEventListener('change', async (e) => {
+    const nextMin = clampSabMinWords(e.target.value);
+    e.target.value = String(nextMin);
+    state.settings = await saveSettings({ sabMinWords: nextMin });
+    renderSpotABotUi();
   });
   $('clearExcludedBtn').addEventListener('click', async () => {
     state.settings = await saveSettings({ excludedHosts: [] });

@@ -1427,6 +1427,13 @@ body {
   color: var(--muted);
 }
 
+.sab-min-words-input {
+  width: 110px;
+  flex: 0 0 110px;
+  text-align: right;
+  font-family: var(--mono);
+}
+
 .sab-supported {
   display: flex;
   flex-direction: column;

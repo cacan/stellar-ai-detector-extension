@@ -13,11 +13,21 @@ export const LIMITS = {
   tokenRefreshSkewMs: 60000,
 };
 
+export const SAB_MIN_WORDS_FLOOR = 50;
+export const SAB_MIN_WORDS_MAX = 1000;
+
+export function clampSabMinWords(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 100;
+  return Math.max(SAB_MIN_WORDS_FLOOR, Math.min(SAB_MIN_WORDS_MAX, Math.round(n)));
+}
+
 export const DEFAULT_SETTINGS = {
   theme: 'dark',       // dark | light | auto
   uiLang: 'auto',      // auto | en | hr
   keepHistory: true,   // local only, 80-char preview
   excludedHosts: [],   // per-site "do not record URL" hosts
+  sabMinWords: 100,    // Spot-a-bot minimum words per author (floor: 50)
 };
 
 // URL privacy rules for the optional source_url sent with a check.

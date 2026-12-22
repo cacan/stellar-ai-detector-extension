@@ -86,6 +86,19 @@ To bump the version in lockstep across `manifest.json` and `package.json`:
 node tools/bump_version.mjs patch
 ```
 
+## Changelog
+
+See [GitHub Releases](https://github.com/cacan/stellar-ai-detector-extension/releases) for full release notes and ZIP downloads.
+
+### v0.2.61
+- **Configurable Spot-a-bot minimum words**: Added a Settings input to adjust the minimum combined words per author (default `100`, hard minimum `50`).
+
+### v0.2.60
+- **Spot-a-bot Thread Ranking**: Added as the 4th top-level tab (`Page | Pick block | Selection | Spot-a-bot`) supporting **Reddit**, **Index.hr**, **Hacker News**, **LinkedIn**, and **Facebook**.
+- **Auto-expand comments and replies**: Default-enabled checkbox with a live spinner loader and **Cancel** button. Safely expands hidden comments, replies, and `"read more"` text across Index.hr, LinkedIn, Reddit, and Facebook without clicking navigation links.
+- **Live 2026 DOM accuracy**: LinkedIn `[data-testid="expandable-text-box"]` extractor (ignoring `@mentions`, headlines, and `"X likes this"` headers), Facebook `[role="dialog"]` modal auto-scoping with first-pick feed-to-modal handoff, Group Q&A `"Answer by ..."` support, group post author attribution, and Reddit `shreddit-post` OP merging.
+- **Folded inline scoreboard & privacy**: Usernames stay strictly local in the browser; each author unfolds the full calibrated scoreboard inline without re-calling the API.
+
 ## Links
 
 - Web App: https://detector.stellar-insights.com/en/

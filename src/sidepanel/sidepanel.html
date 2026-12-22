@@ -438,6 +438,15 @@
     </div>
 
     <div class="card">
+      <h3 class="h3" data-i18n="settingsSpotABot">Spot-a-bot</h3>
+      <div class="row">
+        <label class="label" for="sabMinWordsInput" data-i18n="settingsSabMinWordsLabel">Minimum words per author</label>
+        <input id="sabMinWordsInput" class="input sab-min-words-input" type="number" min="50" max="1000" step="10" value="100">
+      </div>
+      <p class="meta" data-i18n="settingsSabMinWordsHint">Default 100, minimum 50. Lower values include shorter commenters but may reduce accuracy.</p>
+    </div>
+
+    <div class="card">
       <h3 class="h3" data-i18n="settingsPrivacy">Privacy</h3>
       <label class="switch">
         <input type="checkbox" id="keepHistory">

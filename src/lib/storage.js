@@ -1,7 +1,7 @@
 // Extension storage helpers.
 // Settings and local check history live in chrome.storage.local (never sync).
 // Short-lived rotating access tokens live ONLY in chrome.storage.session (RAM-only).
-import { API_BASE_URL, DEFAULT_SETTINGS } from './config.js';
+import { API_BASE_URL, DEFAULT_SETTINGS, clampSabMinWords } from './config.js';
 
 const HISTORY_MAX = 20;
 
@@ -9,11 +9,14 @@ export async function getSettings() {
   const { settings } = await chrome.storage.local.get('settings');
   // baseUrl is a constant. Any value stored by an older version is ignored.
   const { baseUrl: _legacyBaseUrl, ...stored } = settings || {};
-  return { ...DEFAULT_SETTINGS, ...stored, baseUrl: API_BASE_URL };
+  const merged = { ...DEFAULT_SETTINGS, ...stored, baseUrl: API_BASE_URL };
+  merged.sabMinWords = clampSabMinWords(merged.sabMinWords);
+  return merged;
 }
 
 export async function saveSettings(patch) {
   const next = { ...(await getSettings()), ...patch, baseUrl: API_BASE_URL };
+  next.sabMinWords = clampSabMinWords(next.sabMinWords);
   const { baseUrl: _constant, ...toStore } = next;
   await chrome.storage.local.set({ settings: toStore });
   return next;

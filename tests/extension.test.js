@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { redactPii, normalizePublicUrl } from '../src/lib/redact.js';
 import { isShortHeadingBlock } from '../src/lib/extractor.js';
-import { API_BASE_URL } from '../src/lib/config.js';
+import { API_BASE_URL, clampSabMinWords } from '../src/lib/config.js';
 import { setActiveLang, setMessagesForTest, t } from '../src/lib/i18n.js';
 
 // Provide a minimal global chrome stub before importing api.js/storage.js in Node.
@@ -232,4 +232,23 @@ test('every DOM id referenced via $(...) in sidepanel.js exists in sidepanel.htm
     }
   }
   assert.deepEqual(missing, [], `sidepanel.js references missing HTML IDs: ${missing.join(', ')}`);
+});
+
+test('clampSabMinWords and storage enforce minimum 50 words for Spot-a-bot', async () => {
+  assert.equal(clampSabMinWords(0), 50);
+  assert.equal(clampSabMinWords(-10), 50);
+  assert.equal(clampSabMinWords(49), 50);
+  assert.equal(clampSabMinWords(50), 50);
+  assert.equal(clampSabMinWords(150), 150);
+  assert.equal(clampSabMinWords(5000), 1000);
+  assert.equal(clampSabMinWords('not-a-number'), 100);
+  assert.equal(clampSabMinWords(undefined), 100);
+
+  const { getSettings, saveSettings } = await import('../src/lib/storage.js');
+  memoryLocal.clear();
+  assert.equal((await getSettings()).sabMinWords, 100);
+  await saveSettings({ sabMinWords: 20 });
+  assert.equal((await getSettings()).sabMinWords, 50);
+  await saveSettings({ sabMinWords: 75 });
+  assert.equal((await getSettings()).sabMinWords, 75);
 });
