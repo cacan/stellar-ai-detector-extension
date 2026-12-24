@@ -144,6 +144,20 @@ function applyI18n() {
         : `${t('techHintsExplain')} ${t('techHintsRhythmSkipped')}`;
       setInfoTip('techInfoBtn', explain);
     }
+    document.querySelectorAll('.para-item__edit-btn').forEach((b) => { b.textContent = t('paraEditBtn'); });
+    document.querySelectorAll('.para-item__cancel-btn').forEach((b) => { b.textContent = t('paraCancelBtn'); });
+    document.querySelectorAll('.para-item__resubmit-btn').forEach((b) => {
+      if (!b.disabled) b.textContent = t('paraResubmitBtn');
+    });
+    document.querySelectorAll('.para-item__history').forEach((node) => {
+      if (!node.hidden && node.dataset.before != null && node.dataset.after != null) {
+        node.textContent = t('paraBeforeAfter', {
+          before: node.dataset.before,
+          after: node.dataset.after,
+          delta: node.dataset.delta || '0%',
+        });
+      }
+    });
   }
   document.querySelectorAll('[data-lang-choice]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.langChoice === (state.settings.uiLang || 'auto')));
@@ -480,11 +494,22 @@ function toggleSpotABotAuthor(item) {
   });
 }
 
-function selectSpotABotPreset(count) {
+function selectSpotABotPreset(mode) {
   const scan = state.spotABot.scan;
   if (!scan) return;
-  const cap = Math.max(0, Math.min(count, scan.eligible.length, spotABotQuotaCap()));
-  state.spotABot.selectedKeys = new Set(scan.eligible.slice(0, cap).map((a) => a.authorKey));
+  const quotaCap = spotABotQuotaCap();
+  const limit = Number.isFinite(quotaCap) ? Math.max(0, quotaCap) : scan.eligible.length;
+  let picked;
+  if (mode === 'all') {
+    picked = scan.eligible.slice(0, limit);
+  } else if (mode === 'untested') {
+    const scoredKeys = new Set((state.spotABot.scored || []).map((s) => s.authorKey));
+    picked = scan.eligible.filter((a) => !scoredKeys.has(a.authorKey)).slice(0, limit);
+  } else {
+    const cap = Math.max(0, Math.min(Number(mode) || 0, scan.eligible.length, limit));
+    picked = scan.eligible.slice(0, cap);
+  }
+  state.spotABot.selectedKeys = new Set(picked.map((a) => a.authorKey));
   renderSpotABotUi();
 }
 
@@ -652,6 +677,13 @@ function renderSpotABotUi() {
   });
 
   if (scan.eligible.length > 0) {
+    const scoredKeys = new Set(scored.map((s) => s.authorKey));
+    const untestedCount = scan.eligible.filter((a) => !scoredKeys.has(a.authorKey)).length;
+    const untestedBtn = $('sabSelUntested');
+    if (untestedBtn) untestedBtn.disabled = Boolean(running) || untestedCount === 0;
+    const allBtn = $('sabSelAll');
+    if (allBtn) allBtn.disabled = Boolean(running);
+
     candDetails.hidden = false;
     candSummary.textContent = t('sabCandidatesSummary', {
       selected: selectedKeys.size.toLocaleString(),
@@ -659,6 +691,7 @@ function renderSpotABotUi() {
     });
     candList.replaceChildren();
     for (const cand of scan.eligible) {
+      const isScored = scoredKeys.has(cand.authorKey);
       const cb = el('input', { type: 'checkbox' });
       cb.checked = selectedKeys.has(cand.authorKey);
       cb.disabled = Boolean(running);
@@ -670,9 +703,9 @@ function renderSpotABotUi() {
       candList.append(
         el(
           'label',
-          { class: 'sab-cand-row' },
+          { class: `sab-cand-row${isScored ? ' is-scored' : ''}` },
           cb,
-          el('span', { class: 'sab-cand-name' }, cand.authorName),
+          el('span', { class: 'sab-cand-name' }, isScored ? `✓ ${cand.authorName}` : cand.authorName),
           el('span', { class: 'sab-cand-meta' }, t('sabAuthorMeta', { comments: cand.commentCount, words: cand.wordCount })),
         ),
       );
@@ -829,6 +862,7 @@ async function runSpotABotScan() {
       let prevLoaded = -1;
       let prevClicked = 0;
       let settledOnce = false;
+      let scrollRetries = 0;
       let stagnant = 0;
       const MAX_ROUNDS = 18;
       const MAX_MS = 15000;
@@ -837,13 +871,20 @@ async function runSpotABotScan() {
         const [stepRes] = await chrome.scripting.executeScript({
           target: { tabId },
           func: expandThreadStepInTab,
-          args: [route.platform],
+          args: [route.platform, round],
         });
         const step = stepRes?.result;
         if (!step?.ok) break;
         const loaded = Number(step.loadedCount || 0);
         if (progressEl) progressEl.textContent = t('sabExpandingProgress', { count: loaded });
         if (step.scrolled) {
+          if (loaded > prevLoaded) {
+            prevLoaded = loaded;
+            scrollRetries = 0;
+          } else {
+            scrollRetries++;
+            if (scrollRetries > 2) break;
+          }
           await sleepAbortable(1100, expCtrl.signal);
           continue;
         }
@@ -955,7 +996,6 @@ async function runSpotABotAnalyze() {
   const ctrl = new AbortController();
   parkResultHome();
   state.spotABot.running = ctrl;
-  state.spotABot.scored = [];
   state.spotABot.activeAuthorKey = null;
   if ($('sabActiveBanner')) $('sabActiveBanner').hidden = true;
   if ($('sabCandidatesDetails')) $('sabCandidatesDetails').open = false;
@@ -990,10 +1030,10 @@ async function runSpotABotAnalyze() {
         updateQuotaUi();
       }
 
-      state.spotABot.scored.push({
-        ...author,
-        result,
-      });
+      const existingIdx = state.spotABot.scored.findIndex((s) => s.authorKey === author.authorKey);
+      const entry = { ...author, result };
+      if (existingIdx >= 0) state.spotABot.scored[existingIdx] = entry;
+      else state.spotABot.scored.push(entry);
       renderSpotABotUi();
     }
     if (state.spotABot.scored.length > 0 && !ctrl.signal.aborted) {
@@ -1661,21 +1701,14 @@ function renderResult(text, words, lang, r, sourceUrl, { scroll = true, modeLabe
       el('span', { class: 'prob__val' }, `${Math.round(v * 100)}%`)));
   }
 
-  // Paragraph breakdown (scorer-v3)
+  // Paragraph breakdown (scorer-v3) with inline edit & single-paragraph re-check
   const paraCard = $('paragraphsCard');
   const paraList = $('paragraphsList');
   paraList.replaceChildren();
   const paras = Array.isArray(r.paragraphs) ? r.paragraphs : [];
   paraCard.hidden = paras.length === 0;
   for (let i = 0; i < paras.length; i++) {
-    const p = paras[i];
-    const pPct = Math.round((p.score || 0) * 100);
-    const borderCol = pPct >= 68 ? 'var(--bad)' : pPct >= 49 ? 'var(--warn)' : 'var(--ok)';
-    paraList.append(el('div', { class: 'para-item', style: `border-left-color:${borderCol}` },
-      el('div', { class: 'para-item__head' },
-        el('span', {}, `#${i + 1} (${p.words || countWords(p.text || '')} w)`),
-        el('span', {}, `${pPct}%`)),
-      el('p', { class: 'para-item__text' }, p.text || '')));
+    paraList.append(renderParagraphItem(paras[i], i));
   }
 
   // Flagged sentences
@@ -1731,6 +1764,164 @@ function renderResult(text, words, lang, r, sourceUrl, { scroll = true, modeLabe
   if (scroll) {
     resultEl.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   }
+}
+
+function renderParagraphItem(p, index) {
+  if (typeof p.originalScore !== 'number') p.originalScore = p.score || 0;
+  const item = el('div', { class: 'para-item' });
+  const labelSpan = el('span', {});
+  const editBtn = el('button', { type: 'button', class: 'para-item__edit-btn' }, t('paraEditBtn'));
+  const deltaSpan = el('span', { class: 'para-item__delta', hidden: '' });
+  const scoreSpan = el('span', {});
+  const textP = el('p', { class: 'para-item__text' });
+  const historyDiv = el('div', { class: 'para-item__history', hidden: '' });
+
+  const textarea = el('textarea', { class: 'textarea para-item__textarea', spellcheck: 'true' });
+  const wordsMeta = el('span', { class: 'meta' });
+  const cancelBtn = el('button', { type: 'button', class: 'btn btn--compact para-item__cancel-btn' }, t('paraCancelBtn'));
+  const resubmitBtn = el('button', { type: 'button', class: 'btn btn--compact btn--primary para-item__resubmit-btn' }, t('paraResubmitBtn'));
+  const errP = el('p', { class: 'para-item__error', hidden: '' });
+
+  const editor = el('div', { class: 'para-item__editor', hidden: '' },
+    textarea,
+    el('div', { class: 'para-item__actions' },
+      wordsMeta,
+      el('div', { class: 'para-item__btns' }, cancelBtn, resubmitBtn)),
+    errP);
+
+  function syncView() {
+    const pct = Math.round((p.score || 0) * 100);
+    const borderCol = pct >= 68 ? 'var(--bad)' : pct >= 49 ? 'var(--warn)' : 'var(--ok)';
+    item.style.borderLeftColor = borderCol;
+    labelSpan.textContent = `#${index + 1} (${p.words || countWords(p.text || '')} w)`;
+    scoreSpan.textContent = `${pct}%`;
+    textP.textContent = p.text || '';
+    if (p.edited) {
+      const origPct = Math.round((p.originalScore || 0) * 100);
+      const origDiff = pct - origPct;
+      deltaSpan.textContent = origDiff > 0 ? `+${origDiff}%` : `${origDiff}%`;
+      deltaSpan.className = `para-item__delta ${origDiff < 0 ? 'para-item__delta--down' : origDiff > 0 ? 'para-item__delta--up' : 'para-item__delta--same'}`;
+      deltaSpan.hidden = false;
+
+      const beforePct = Math.round((typeof p.beforeScore === 'number' ? p.beforeScore : (p.originalScore || 0)) * 100);
+      const stepDiff = pct - beforePct;
+      const stepDelta = stepDiff > 0 ? `+${stepDiff}%` : `${stepDiff}%`;
+      historyDiv.dataset.before = String(beforePct);
+      historyDiv.dataset.after = String(pct);
+      historyDiv.dataset.delta = stepDelta;
+      historyDiv.textContent = t('paraBeforeAfter', { before: beforePct, after: pct, delta: stepDelta });
+      historyDiv.className = `para-item__history ${stepDiff < 0 ? 'para-item__history--down' : stepDiff > 0 ? 'para-item__history--up' : 'para-item__history--same'}`;
+      historyDiv.hidden = false;
+    } else {
+      deltaSpan.hidden = true;
+      historyDiv.hidden = true;
+    }
+  }
+
+  function updateEditorWords() {
+    wordsMeta.textContent = `${countWords(textarea.value)} w`;
+  }
+
+  function closeEditor() {
+    editor.hidden = true;
+    textP.hidden = false;
+    editBtn.disabled = false;
+    errP.hidden = true;
+    errP.textContent = '';
+  }
+
+  function openEditor() {
+    textarea.value = p.text || '';
+    updateEditorWords();
+    errP.hidden = true;
+    errP.textContent = '';
+    textP.hidden = true;
+    editor.hidden = false;
+    editBtn.disabled = true;
+    textarea.focus();
+  }
+
+  async function submitEditedParagraph() {
+    const editedText = normaliseInput(textarea.value);
+    if (!editedText) {
+      errP.textContent = t('paraEmptyErr');
+      errP.hidden = false;
+      return;
+    }
+    errP.hidden = true;
+    errP.textContent = '';
+    resubmitBtn.disabled = true;
+    cancelBtn.disabled = true;
+    textarea.disabled = true;
+    resubmitBtn.textContent = t('paraResubmitting');
+    try {
+      const res = await scoreText(state.settings, editedText, {
+        lang: state.last?.lang || 'auto',
+        extractionMode: state.extractionMode,
+        sourceUrl: null,
+        paragraphs: false,
+        windows: false,
+      });
+      if (res.usage && state.user) {
+        state.user.trial_quota_remaining = res.usage.remaining;
+        state.user.trial_quota_used = (res.usage.limit || 200) - res.usage.remaining;
+        updateQuotaUi();
+      }
+      p.beforeScore = p.score || 0;
+      p.text = editedText;
+      p.words = countWords(editedText);
+      p.score = res.score;
+      p.edited = true;
+      syncView();
+      closeEditor();
+      toast(t('paraUpdatedToast', { num: index + 1, pct: Math.round(res.score * 100) }));
+    } catch (err) {
+      if (err instanceof ScorerError && err.kind === 'payment') {
+        if (state.user) {
+          state.user.trial_quota_remaining = 0;
+          state.user.trial_quota_used = state.user.trial_quota_total || 200;
+        }
+        updateQuotaUi();
+      } else if (err instanceof ScorerError && err.kind === 'auth') {
+        state.user = null;
+        updateQuotaUi();
+        showView('auth');
+        showAuthError(t('errAuth'));
+      } else {
+        errP.textContent = errorMessage(err);
+        errP.hidden = false;
+      }
+    } finally {
+      resubmitBtn.disabled = false;
+      cancelBtn.disabled = false;
+      textarea.disabled = false;
+      resubmitBtn.textContent = t('paraResubmitBtn');
+    }
+  }
+
+  editBtn.addEventListener('click', openEditor);
+  cancelBtn.addEventListener('click', closeEditor);
+  resubmitBtn.addEventListener('click', submitEditedParagraph);
+  textarea.addEventListener('input', updateEditorWords);
+  textarea.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeEditor();
+    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      submitEditedParagraph();
+    }
+  });
+
+  syncView();
+  item.append(
+    el('div', { class: 'para-item__head' },
+      labelSpan,
+      el('div', { class: 'para-item__right' }, editBtn, deltaSpan, scoreSpan)),
+    textP,
+    historyDiv,
+    editor);
+  return item;
 }
 
 function drawStrip(text, r) {
@@ -1957,6 +2148,8 @@ function wire() {
   });
   $('sabSelTop5')?.addEventListener('click', () => selectSpotABotPreset(5));
   $('sabSelTop10')?.addEventListener('click', () => selectSpotABotPreset(10));
+  $('sabSelAll')?.addEventListener('click', () => selectSpotABotPreset('all'));
+  $('sabSelUntested')?.addEventListener('click', () => selectSpotABotPreset('untested'));
   $('sabSelNone')?.addEventListener('click', () => selectSpotABotPreset(0));
   $('sabActiveJumpBtn')?.addEventListener('click', () => {
     const key = state.spotABot.activeAuthorKey;

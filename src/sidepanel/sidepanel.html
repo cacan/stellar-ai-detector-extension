@@ -181,13 +181,21 @@
         </label>
         <p class="sab-summary" id="sabSummary" data-i18n="sabLead">Groups loaded comments by author and ranks accounts with 100+ words.</p>
         <div class="sab-supported" id="sabSupportedBox" hidden>
-          <p class="sab-summary" data-i18n="sabUnsupportedHint">This page is not supported for Spot-a-bot yet. Supported sites:</p>
+          <p class="sab-unsupported-banner" role="alert">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+              <line x1="12" y1="9" x2="12" y2="13"/>
+              <line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+            <span data-i18n="sabUnsupportedHint">This page is not supported for Spot-a-bot yet. Supported sites:</span>
+          </p>
           <div class="sab-supported__chips">
             <span class="pill pill--static">Reddit</span>
             <span class="pill pill--static">Index.hr</span>
             <span class="pill pill--static">Hacker News</span>
             <span class="pill pill--static">LinkedIn</span>
             <span class="pill pill--static">Facebook</span>
+            <span class="pill pill--static">YouTube</span>
           </div>
         </div>
         <p class="field__error sab-msg" id="sabMessage" role="alert" hidden></p>
@@ -196,6 +204,8 @@
           <div class="sab-select-row" id="sabSelectRow">
             <button type="button" class="sab-preset-btn" id="sabSelTop5" data-i18n="sabSelectTop5">Top 5</button>
             <button type="button" class="sab-preset-btn" id="sabSelTop10" data-i18n="sabSelectTop10">Top 10</button>
+            <button type="button" class="sab-preset-btn" id="sabSelAll" data-i18n="sabSelectAll">All</button>
+            <button type="button" class="sab-preset-btn" id="sabSelUntested" data-i18n="sabSelectUntested">Untested</button>
             <button type="button" class="sab-preset-btn" id="sabSelNone" data-i18n="sabSelectNone">None</button>
           </div>
           <div class="sab-cand-list" id="sabCandidatesList"></div>

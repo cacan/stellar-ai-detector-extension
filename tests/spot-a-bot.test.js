@@ -1119,6 +1119,24 @@ test('expandThreadStepInTab is self-contained and handles index_hr, linkedin, re
     assert.equal(scrolled, true);
     assert.equal(rScroll.clicked, 0);
 
+    // Explicit 0-comment state must stop immediately without scrolling.
+    let zeroScrolled = false;
+    const zeroContainer = makeMockNode({
+      attrs: { id: 'comments-entry' },
+      text: 'KOMENTARI (0)\nTrenutno nema komentara.',
+      matchesFn: (sel, n) => sel === '#comments-entry' && n.getAttribute('id') === 'comments-entry',
+    });
+    zeroContainer.scrollIntoView = () => { zeroScrolled = true; };
+    globalThis.document = makeMockNode({
+      children: [zeroContainer],
+      matchesFn: (sel, n) => sel === '#comments-entry' && n.getAttribute('id') === 'comments-entry',
+    });
+    const rZero = expandThreadStepInTab('index_hr');
+    assert.equal(rZero.scrolled, false);
+    assert.equal(zeroScrolled, false);
+    assert.equal(rZero.clicked, 0);
+    assert.equal(rZero.loadedCount, 0);
+
     const idxMatch = (sel, n) => {
       if (sel === '#comments-entry') return n.getAttribute('id') === 'comments-entry';
       if (sel === '.comment-holder') return n.classList.contains('comment-holder');
@@ -1563,6 +1581,144 @@ test('Facebook group post in main feed attributes to the actual author instead o
     assert.equal(res.comments.length, 1);
     assert.equal(res.comments[0].authorName, 'Johnny Dubravac');
     assert.equal(res.comments[0].authorKey, 'fb:1000999888');
+  } finally {
+    globalThis.document = origDoc;
+    globalThis.location = origLoc;
+  }
+});
+
+test('Spot-a-bot supports YouTube URL routing, page keys, comment extraction, and safe Auto-expand', () => {
+  assert.deepEqual(
+    classifySpotABotUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s'),
+    { platform: 'youtube', label: 'YouTube' },
+  );
+  assert.deepEqual(
+    classifySpotABotUrl('https://m.youtube.com/shorts/abc123XYZ'),
+    { platform: 'youtube', label: 'YouTube' },
+  );
+  assert.deepEqual(
+    classifySpotABotUrl('https://www.youtube.com/live/liveStream1'),
+    { platform: 'youtube', label: 'YouTube' },
+  );
+  assert.equal(classifySpotABotUrl('https://www.youtube.com/'), null);
+  assert.equal(classifySpotABotUrl('https://www.youtube.com/results?search_query=ai'), null);
+
+  assert.equal(
+    spotABotPageKey('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=15s#comments'),
+    spotABotPageKey('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
+  );
+  assert.notEqual(
+    spotABotPageKey('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
+    spotABotPageKey('https://www.youtube.com/watch?v=otherVid123'),
+  );
+
+  const origDoc = globalThis.document;
+  const origLoc = globalThis.location;
+  const makeClickable = (opts) => {
+    const node = makeMockNode(opts);
+    node.clicks = 0;
+    node.getBoundingClientRect = () => ({ width: 120, height: 24 });
+    node.click = () => { node.clicks += 1; };
+    return node;
+  };
+
+  try {
+    const ytMatch = (sel, n) => {
+      if (sel === '#comments') return n.getAttribute('id') === 'comments';
+      if (sel === 'ytd-comments') return n.tagName === 'YTD-COMMENTS';
+      if (sel === '#comments, ytd-comments') return n.getAttribute('id') === 'comments' || n.tagName === 'YTD-COMMENTS';
+      if (sel === 'ytd-comment-view-model') return n.tagName === 'YTD-COMMENT-VIEW-MODEL';
+      if (sel === 'ytd-comment-view-model, ytd-comment-renderer') return n.tagName === 'YTD-COMMENT-VIEW-MODEL' || n.tagName === 'YTD-COMMENT-RENDERER';
+      if (sel === '#author-text') return n.getAttribute('id') === 'author-text';
+      if (sel === '#content-text') return n.getAttribute('id') === 'content-text';
+      if (sel === 'ytd-expander #more, tp-yt-paper-button#more') return n.getAttribute('id') === 'more';
+      if (sel === '#more-replies button, #more-replies-sub-thread button') {
+        return n.tagName === 'BUTTON' && Boolean(n.closest && (n.closest('#more-replies') || n.closest('#more-replies-sub-thread')));
+      }
+      if (sel === '#more-replies') return n.getAttribute('id') === 'more-replies';
+      if (sel === '#more-replies-sub-thread') return n.getAttribute('id') === 'more-replies-sub-thread';
+      if (sel === 'ytd-comment-replies-renderer') return n.tagName === 'YTD-COMMENT-REPLIES-RENDERER';
+      if (sel === 'ytd-comment-replies-renderer ytd-continuation-item-renderer button') {
+        return n.tagName === 'BUTTON' && Boolean(n.closest && n.closest('ytd-continuation-item-renderer'));
+      }
+      if (sel === 'ytd-continuation-item-renderer') return n.tagName === 'YTD-CONTINUATION-ITEM-RENDERER';
+      if (sel === 'blockquote') return n.tagName === 'BLOCKQUOTE';
+      return false;
+    };
+
+    // 1. Comments turned off stops immediately without scrolling.
+    let offScrolled = false;
+    const offBox = makeMockNode({ attrs: { id: 'comments' }, text: 'Comments are turned off. Learn more', matchesFn: ytMatch });
+    offBox.scrollIntoView = () => { offScrolled = true; };
+    globalThis.document = makeMockNode({ children: [offBox], matchesFn: ytMatch });
+    globalThis.location = { href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', pathname: '/watch' };
+    const rOff = expandThreadStepInTab('youtube');
+    assert.equal(rOff.scrolled, false);
+    assert.equal(offScrolled, false);
+    assert.equal(rOff.clicked, 0);
+
+    // 2. Extraction + Auto-expand (oneShot on #more-replies so it never toggles closed).
+    const a1 = makeMockNode({ tag: 'a', attrs: { id: 'author-text', href: '/@JetpackGamer456' }, text: '@JetpackGamer456', matchesFn: ytMatch });
+    const b1 = makeMockNode({ attrs: { id: 'content-text' }, text: 'Rick rolling is the one meme that will never die.', matchesFn: ytMatch });
+    const readMore = makeClickable({ tag: 'tp-yt-paper-button', attrs: { id: 'more' }, text: 'Read more', matchesFn: ytMatch });
+    const c1 = makeMockNode({ tag: 'ytd-comment-view-model', children: [a1, b1, readMore], matchesFn: ytMatch });
+
+    const replyToggle = makeClickable({ tag: 'button', text: '850 replies', matchesFn: ytMatch });
+    const moreReplies = makeMockNode({ attrs: { id: 'more-replies' }, children: [replyToggle], matchesFn: ytMatch });
+    const subToggle = makeClickable({ tag: 'button', text: '1 reply', matchesFn: ytMatch });
+    const subRepliesWrap = makeMockNode({ attrs: { id: 'more-replies-sub-thread' }, children: [subToggle], matchesFn: ytMatch });
+    const hideToggle = makeClickable({ tag: 'button', text: 'Hide replies', matchesFn: ytMatch });
+    const hideWrap = makeMockNode({ attrs: { id: 'more-replies-sub-thread' }, children: [hideToggle], matchesFn: ytMatch });
+    const contBtn = makeClickable({ tag: 'button', text: 'Show more replies', matchesFn: ytMatch });
+    const cont = makeMockNode({ tag: 'ytd-continuation-item-renderer', children: [contBtn], matchesFn: ytMatch });
+    const repliesRenderer = makeMockNode({ tag: 'ytd-comment-replies-renderer', children: [subRepliesWrap, hideWrap, cont], matchesFn: ytMatch });
+
+    const a2 = makeMockNode({ tag: 'a', attrs: { id: 'author-text', href: '/@JetpackGamer456' }, text: '@JetpackGamer456', matchesFn: ytMatch });
+    const b2 = makeMockNode({ attrs: { id: 'content-text' }, text: 'Still coming back every year to check the count.', matchesFn: ytMatch });
+    const c2 = makeMockNode({ tag: 'ytd-comment-view-model', children: [a2, b2], matchesFn: ytMatch });
+
+    const commentsRoot = makeMockNode({ attrs: { id: 'comments' }, children: [c1, moreReplies, repliesRenderer, c2], matchesFn: ytMatch });
+    globalThis.document = makeMockNode({ children: [commentsRoot], matchesFn: ytMatch });
+
+    const res = grabCommentsInTab('youtube');
+    assert.equal(res.ok, true);
+    assert.equal(res.comments.length, 2);
+    assert.equal(res.comments[0].authorKey, 'yt:jetpackgamer456');
+    assert.equal(res.comments[0].authorName, '@JetpackGamer456');
+    assert.equal(c1.getAttribute('data-stellar-sab-author'), 'yt:jetpackgamer456');
+
+    const exp1 = expandThreadStepInTab('youtube');
+    assert.equal(exp1.clicked, 4);
+    assert.equal(readMore.clicks, 1);
+    assert.equal(replyToggle.clicks, 1);
+    assert.equal(subToggle.clicks, 1);
+    assert.equal(hideToggle.clicks, 0);
+    assert.equal(contBtn.clicks, 1);
+
+    const exp2 = expandThreadStepInTab('youtube', 1);
+    assert.equal(readMore.clicks, 1);
+    assert.equal(replyToggle.clicks, 1);
+    assert.equal(subToggle.clicks, 1);
+    assert.equal(hideToggle.clicks, 0);
+    assert.equal(contBtn.clicks, 2);
+    assert.equal(exp2.clicked, 1);
+
+    // 3. Top-level infinite scroll continuation scrolls up to 4 times when clicked === 0, then stops.
+    let topScrolls = 0;
+    const topCont = makeMockNode({ tag: 'ytd-continuation-item-renderer', matchesFn: ytMatch });
+    topCont.scrollIntoView = () => { topScrolls += 1; };
+    const scrollOnlyRoot = makeMockNode({ attrs: { id: 'comments' }, children: [c1, topCont], matchesFn: ytMatch });
+    globalThis.document = makeMockNode({ children: [scrollOnlyRoot], matchesFn: ytMatch });
+    assert.equal(expandThreadStepInTab('youtube', 0).scrolled, true);
+    assert.equal(expandThreadStepInTab('youtube', 1).scrolled, true);
+    assert.equal(expandThreadStepInTab('youtube', 2).scrolled, true);
+    assert.equal(expandThreadStepInTab('youtube', 3).scrolled, true);
+    assert.equal(topScrolls, 4);
+    assert.equal(expandThreadStepInTab('youtube', 4).scrolled, false);
+    assert.equal(topScrolls, 4);
+    // Reset counter on a fresh scan (round === 0).
+    assert.equal(expandThreadStepInTab('youtube', 0).scrolled, true);
+    assert.equal(topScrolls, 5);
   } finally {
     globalThis.document = origDoc;
     globalThis.location = origLoc;

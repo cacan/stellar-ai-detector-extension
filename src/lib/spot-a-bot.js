@@ -11,6 +11,7 @@ export const SPOT_A_BOT_PLATFORMS = {
   hackernews: 'Hacker News',
   linkedin: 'LinkedIn',
   facebook: 'Facebook',
+  youtube: 'YouTube',
 };
 
 export const SPOT_A_BOT_LIMITS = {
@@ -99,6 +100,16 @@ export function classifySpotABotUrl(rawUrl) {
     return { platform: 'facebook', label: SPOT_A_BOT_PLATFORMS.facebook };
   }
 
+  if (
+    (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') &&
+    (
+      (path === '/watch' && /^[A-Za-z0-9_-]{6,}$/.test(u.searchParams.get('v') || '')) ||
+      /^\/(?:shorts|live)\/[^/?#]+/.test(path)
+    )
+  ) {
+    return { platform: 'youtube', label: SPOT_A_BOT_PLATFORMS.youtube };
+  }
+
   return null;
 }
 
@@ -127,6 +138,12 @@ export function spotABotPageKey(rawUrl) {
     const fbid = u.searchParams.get('story_fbid') || '';
     const id = u.searchParams.get('id') || '';
     return `${u.origin}${path}?story_fbid=${fbid}&id=${id}`;
+  }
+  if (
+    (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') &&
+    path === '/watch'
+  ) {
+    return `${u.origin}${path}?v=${u.searchParams.get('v') || ''}`;
   }
   return `${u.origin}${path}`;
 }
@@ -1086,6 +1103,61 @@ export function grabCommentsInTab(platform) {
     };
   }
 
+  if (platform === 'youtube') {
+    const container =
+      document.querySelector('#comments') ||
+      document.querySelector('ytd-comments') ||
+      document;
+    const viewModels = container.querySelectorAll
+      ? Array.from(container.querySelectorAll('ytd-comment-view-model'))
+      : [];
+    const items = viewModels.length > 0
+      ? viewModels
+      : (container.querySelectorAll ? Array.from(container.querySelectorAll('ytd-comment-renderer')) : []);
+    totalRawComments = items.length;
+
+    const seenPair = new Set();
+    for (const el of items) {
+      const authorEl = el.querySelector
+        ? (el.querySelector('#author-text') || el.querySelector('a[href^="/@"], a[href^="/channel/"]'))
+        : null;
+      const authorName = String(authorEl ? (authorEl.innerText || authorEl.textContent || '') : '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!authorName || ignored.has(authorName.toLowerCase())) continue;
+
+      const href = String(authorEl && authorEl.getAttribute ? (authorEl.getAttribute('href') || '') : '').trim();
+      const handleMatch = href.match(/\/@([^/?#]+)/i);
+      const channelMatch = href.match(/\/channel\/([^/?#]+)/i);
+      const authorKey = handleMatch
+        ? `yt:${handleMatch[1].toLowerCase()}`
+        : channelMatch
+          ? `yt:${channelMatch[1].toLowerCase()}`
+          : `yt-name:${authorName.toLowerCase()}`;
+
+      const bodyNode = el.querySelector ? el.querySelector('#content-text') : null;
+      const text = extractCleanText(bodyNode, ['blockquote']);
+      if (!text) continue;
+
+      const sig = `${authorKey}::${text}`;
+      if (seenPair.has(sig)) continue;
+      seenPair.add(sig);
+
+      if (el.setAttribute) el.setAttribute('data-stellar-sab-author', authorKey);
+      comments.push({ authorKey, authorName, text });
+    }
+
+    return {
+      ok: true,
+      platform,
+      url: location.href,
+      comments,
+      totalRawComments,
+      commentsContainerFound: Boolean(document.querySelector('#comments, ytd-comments')),
+      needsScroll: comments.length === 0,
+    };
+  }
+
   return {
     ok: false,
     platform,
@@ -1357,7 +1429,7 @@ export function startPostPickerInTab(labels) {
 // Executed inside the active tab to click one round of "load more comments",
 // "load more replies", and "read more" controls before scraping.
 // MUST remain completely self-contained.
-export function expandThreadStepInTab(platform) {
+export function expandThreadStepInTab(platform, round = 0) {
   const isVisible = (el) => {
     if (!el || el.hidden || el.disabled) return false;
     if (el.getAttribute && el.getAttribute('aria-disabled') === 'true') return false;
@@ -1399,6 +1471,10 @@ export function expandThreadStepInTab(platform) {
 
     const holders = container.querySelectorAll ? container.querySelectorAll('.comment-holder') : [];
     if (holders.length === 0) {
+      const cText = textOf(container);
+      if (/\bkomentari\s*\(\s*0\s*\)|trenutno nema komentara/i.test(cText)) {
+        return { ok: true, clicked: 0, scrolled: false, loadedCount: 0 };
+      }
       if (typeof container.scrollIntoView === 'function') container.scrollIntoView({ block: 'center' });
       return { ok: true, clicked: 0, scrolled: true, loadedCount: 0 };
     }
@@ -1551,6 +1627,87 @@ export function expandThreadStepInTab(platform) {
       ? root.querySelectorAll('[role="article"], [data-ad-preview="message"], [data-ad-comet-preview="message"]').length
       : 0;
     return { ok: true, clicked, scrolled: false, loadedCount };
+  }
+
+  if (platform === 'youtube') {
+    const container =
+      document.querySelector('#comments') ||
+      document.querySelector('ytd-comments');
+    if (!container) return { ok: true, clicked: 0, scrolled: false, loadedCount: 0 };
+
+    if (round === 0 && container.removeAttribute) {
+      container.removeAttribute('data-stellar-sab-scrolls');
+    }
+
+    const items = container.querySelectorAll
+      ? container.querySelectorAll('ytd-comment-view-model, ytd-comment-renderer')
+      : [];
+    if (items.length === 0) {
+      const cText = textOf(container);
+      if (/comments are turned off|komentari su isključeni|\b0\s+(?:comments?|komentara)\b/i.test(cText)) {
+        return { ok: true, clicked: 0, scrolled: false, loadedCount: 0 };
+      }
+      if (typeof container.scrollIntoView === 'function') container.scrollIntoView({ block: 'center' });
+      return { ok: true, clicked: 0, scrolled: true, loadedCount: 0 };
+    }
+
+    let clicked = 0;
+    const maxClicks = 20;
+
+    const readMoreBtns = container.querySelectorAll
+      ? Array.from(container.querySelectorAll('ytd-expander #more, tp-yt-paper-button#more'))
+      : [];
+    for (const btn of readMoreBtns) {
+      if (clicked >= maxClicks) break;
+      const txt = textOf(btn);
+      if (/less|manje/i.test(txt)) continue;
+      if (safeClick(btn, true)) clicked++;
+    }
+
+    const moreReplyBtns = container.querySelectorAll
+      ? Array.from(container.querySelectorAll('#more-replies button, #more-replies-sub-thread button'))
+      : [];
+    for (const btn of moreReplyBtns) {
+      if (clicked >= maxClicks) break;
+      const txt = textOf(btn);
+      if (/hide|sakrij|less|manje/i.test(txt)) continue;
+      const hostRenderer = btn.closest ? btn.closest('ytd-comment-replies-renderer') : null;
+      if (hostRenderer && hostRenderer.getAttribute && hostRenderer.getAttribute('data-stellar-sab-exp') === '1') {
+        continue;
+      }
+      if (safeClick(btn, true)) {
+        if (hostRenderer && hostRenderer.setAttribute) hostRenderer.setAttribute('data-stellar-sab-exp', '1');
+        clicked++;
+      }
+    }
+
+    const contBtns = container.querySelectorAll
+      ? Array.from(container.querySelectorAll('ytd-comment-replies-renderer ytd-continuation-item-renderer button'))
+      : [];
+    for (const btn of contBtns) {
+      if (clicked >= maxClicks) break;
+      if (safeClick(btn, false)) clicked++;
+    }
+
+    if (clicked === 0) {
+      const scrollsDone = Number(container.getAttribute ? (container.getAttribute('data-stellar-sab-scrolls') || 0) : 0);
+      const topConts = container.querySelectorAll
+        ? Array.from(container.querySelectorAll('ytd-continuation-item-renderer'))
+          .filter((el) => !el.closest || !el.closest('ytd-comment-replies-renderer'))
+        : [];
+      if (topConts.length > 0 && scrollsDone < 4) {
+        if (container.setAttribute) container.setAttribute('data-stellar-sab-scrolls', String(scrollsDone + 1));
+        const target = topConts[topConts.length - 1];
+        if (target && typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ block: 'center' });
+        } else if (typeof window !== 'undefined' && typeof window.scrollTo === 'function' && typeof document !== 'undefined' && document.documentElement) {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+        }
+        return { ok: true, clicked: 0, scrolled: true, loadedCount: items.length };
+      }
+    }
+
+    return { ok: true, clicked, scrolled: false, loadedCount: items.length };
   }
 
   const hnCount = document.querySelectorAll ? document.querySelectorAll('tr.athing.comtr').length : 0;
