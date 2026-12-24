@@ -78,7 +78,7 @@ tools/                 Version bump and icon generation helpers
 node --test tests/extension.test.js tests/scoring.test.js tests/site-extractors.test.js tests/spot-a-bot.test.js tests/youtube.test.js
 ```
 
-All 62 unit tests run with Node's built-in test runner and require zero external dependencies.
+All 64 unit tests run with Node's built-in test runner and require zero external dependencies.
 
 To bump the version in lockstep across `manifest.json` and `package.json`:
 
@@ -89,6 +89,10 @@ node tools/bump_version.mjs patch
 ## Changelog
 
 See [GitHub Releases](https://github.com/cacan/stellar-ai-detector-extension/releases) for full release notes and ZIP downloads.
+
+### v0.2.68
+- **Inline Paragraph Edit & Re-check**: Added **Edit** and single-paragraph **Re-check** controls inside **Paragraph Signal Guide** (`Ctrl+Enter` to submit, `Esc` to cancel).
+- **Before → After score comparison**: Each re-checked paragraph displays a dedicated `Before → After` comparison line below the text plus a color-coded delta badge in the header (EN + HR).
 
 ### v0.2.61
 - **Configurable Spot-a-bot minimum words**: Added a Settings input to adjust the minimum combined words per author (default `100`, hard minimum `50`).
